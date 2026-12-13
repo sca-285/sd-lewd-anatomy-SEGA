@@ -1,14 +1,17 @@
 """What differs between Forge, reForge and Forge Classic (Neo), in one place.
 
-Checked against the three source trees (Forge 2025-06, reForge 2026-04,
-Neo 2026-10):
+Checked against the source trees (Forge 2025-06, reForge 2026-04, reForge
+2026-12, Neo 2026-10):
 
                      Forge / Neo                          reForge
-  batch runner       backend.sampling.sampling_function   ldm_patched.modules.samplers
+  batch runner       backend.sampling.sampling_function   <pkg>.samplers
                      .calc_cond_uncond_batch(model,       .calc_cond_batch(model, [conds],
                       cond, uncond, x, sigma, options)     x, sigma, options)
-  condition classes  backend.sampling.condition           ldm_patched.modules.conds
+  condition classes  backend.sampling.condition           <pkg>.conds
                      (Condition, ConditionCrossAttn)      (CONDRegular, CONDCrossAttn)
+
+<pkg> is ldm_patched.modules on reForge up to 2026-04 and comfy (a vendored
+ComfyUI, no ldm_patched, no backend) on reForge from the Gradio 6 rewrite on.
   post-CFG args      denoised, cond, uncond, model, uncond_denoised, cond_denoised,
                      sigma, model_options, input   (same keys on all three)
 
@@ -22,6 +25,7 @@ from __future__ import annotations
 
 import functools
 import math
+import uuid
 
 import torch
 
@@ -35,8 +39,27 @@ def _importable(name: str) -> bool:
 
 
 @functools.lru_cache(maxsize=None)
-def name() -> str:
+def comfy_package() -> str | None:
+    """Where reForge keeps its ComfyUI modules: 'ldm_patched.modules' (old reForge),
+    'comfy' (reForge with Gradio 6), or None when this is not reForge.
+
+    A top-level `comfy` only counts when there is no Forge `backend` package, so a
+    stray ComfyUI install in Forge's venv does not turn Forge into reForge."""
     if _importable("ldm_patched.modules.samplers"):
+        return "ldm_patched.modules"
+    if not _importable("backend.sampling.sampling_function"):
+        try:
+            import comfy.samplers
+            if callable(getattr(comfy.samplers, "calc_cond_batch", None)):
+                return "comfy"
+        except Exception:
+            pass
+    return None
+
+
+@functools.lru_cache(maxsize=None)
+def name() -> str:
+    if comfy_package():
         return "reforge"
     if _importable("modules_forge.packages.k_diffusion.sampling"):
         return "neo"
@@ -51,7 +74,8 @@ def predict(model, cond_entries, x, sigma, model_options):
     """Denoised prediction for one condition list, through the fork's own batch runner
     (so model_options patches, ControlNet and wrappers apply as in the main call)."""
     if is_reforge():
-        from ldm_patched.modules.samplers import calc_cond_batch
+        import importlib
+        calc_cond_batch = importlib.import_module(comfy_package() + ".samplers").calc_cond_batch
         return calc_cond_batch(model, [cond_entries], x, sigma, model_options)[0]
     from backend.sampling.sampling_function import calc_cond_uncond_batch
     return calc_cond_uncond_batch(model, cond_entries, None, x, sigma, model_options)[0]
@@ -90,6 +114,8 @@ def concept_entries(template: dict, crossattn: torch.Tensor, vector: torch.Tenso
         model_conds["y"] = _wrap(model_conds["y"], vector)
         entry["pooled_output"] = vector
     entry["model_conds"] = model_conds
+    if "uuid" in entry:        # ComfyUI (new reForge) tags each processed cond; a concept is its own cond
+        entry["uuid"] = uuid.uuid4()
     return [entry]
 
 

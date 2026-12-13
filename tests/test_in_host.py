@@ -9,6 +9,7 @@ modules are imported, the WebUI is not booted.
 """
 import pathlib
 import sys
+import uuid
 
 WEBUI = pathlib.Path.cwd()
 EXT = pathlib.Path(__file__).resolve().parent.parent
@@ -20,10 +21,12 @@ from lib_lewd_anatomy import concepts as K, engine as E, host  # noqa: E402
 from lib_lewd_anatomy.sega import Sega  # noqa: E402
 
 torch.manual_seed(0)
-KIND = "reforge" if (WEBUI / "ldm_patched").is_dir() else "neo" if (WEBUI / "modules_forge/packages/k_diffusion").is_dir() else "forge"
+# reForge keeps its ComfyUI in ldm_patched/modules (up to 2026-04) or in a vendored comfy/ (Gradio 6)
+PKG = "ldm_patched" if (WEBUI / "ldm_patched").is_dir() else "comfy" if (WEBUI / "comfy/samplers.py").is_file() and not (WEBUI / "backend").is_dir() else None
+KIND = "reforge" if PKG else "neo" if (WEBUI / "modules_forge/packages/k_diffusion").is_dir() else "forge"
 fails = []
 # run the WebUI's memory management on the CPU (no GPU needed), as its launcher flags do
-sys.argv = sys.argv[:1] + (["--cpu"] if KIND == "neo" else ["--always-cpu"])
+sys.argv = sys.argv[:1] + (["--cpu"] if KIND == "neo" or PKG == "comfy" else ["--always-cpu"])
 
 
 def ok(name, cond, extra=""):
@@ -33,8 +36,9 @@ def ok(name, cond, extra=""):
 
 
 if KIND == "reforge":
-    import ldm_patched.modules.options
-    ldm_patched.modules.options.enable_args_parsing()     # as reForge's launcher does
+    import importlib
+    MODS = "ldm_patched.modules" if PKG == "ldm_patched" else "comfy"
+    importlib.import_module(MODS + ".options").enable_args_parsing()     # as reForge's launcher does
     # the samplers read a few options from modules.shared, which needs a booted WebUI:
     # stand in for it (only epsilon scaling is read on this path, and it stays off)
     import types
@@ -42,7 +46,7 @@ if KIND == "reforge":
     _shared = types.ModuleType("modules.shared")
     _shared.opts = types.SimpleNamespace()
     sys.modules["modules.shared"] = modules.shared = _shared
-    from ldm_patched.modules import conds as C, samplers as S
+    C, S = importlib.import_module(MODS + ".conds"), importlib.import_module(MODS + ".samplers")
     CrossAttn, Regular = C.CONDCrossAttn, C.CONDRegular
 
     def run_sampling(model, x, sigma, uncond, cond, cfg, options):
@@ -62,13 +66,32 @@ print(f"\n=== {KIND} (host.name() = {host.name()})")
 ok("host detected", host.name() == KIND)
 
 
+class StubPatcher:
+    """ComfyUI (new reForge) asks the model's patcher for hooks, state and free memory."""
+
+    def prepare_state(self, *args, **kwargs):
+        pass
+
+    def prepare_hook_patches_current_keyframe(self, *args, **kwargs):
+        pass
+
+    def get_free_memory(self, device):
+        return 1 << 40
+
+    def apply_hooks(self, hooks=None, **kwargs):
+        return {}
+
+
+PATCHER = StubPatcher() if PKG == "comfy" else None
+
+
 class FakeModel:
     """apply_model(x, t, c_crossattn=..., y=...) -> a denoised prediction that depends on
     x, sigma, the cross-attention context and the pooled vector, per batch row."""
 
     def __init__(self):
         self.calls = []
-        self.current_patcher = None
+        self.current_patcher = PATCHER
 
     def memory_required(self, shape, **kwargs):
         return 0
@@ -80,9 +103,16 @@ class FakeModel:
         return torch.tanh(x) * 0.7 + ctx + 0.1 * pooled + 0.01 * t.reshape(-1, 1, 1, 1)
 
 
+def cond_entry(cross, **model_conds):
+    """A processed condition entry as the fork's sampler holds it."""
+    e = {"cross_attn": cross, "model_conds": {"c_crossattn": CrossAttn(cross), **model_conds}}
+    if PKG == "comfy":             # ComfyUI's process_conds gives every cond a uuid
+        e["uuid"] = uuid.uuid4()
+    return e
+
+
 def entry(cross, vec):
-    return {"cross_attn": cross, "pooled_output": vec,
-            "model_conds": {"c_crossattn": CrossAttn(cross), "y": Regular(vec)}}
+    return {**cond_entry(cross, y=Regular(vec)), "pooled_output": vec}
 
 
 B, D = 2, 16
@@ -218,8 +248,9 @@ UCFG = dict(in_channels=4, model_channels=32, out_channels=4, num_res_blocks=1, 
             transformer_depth_output=[1, 1, 1, 1], transformer_depth_middle=1, context_dim=D,
             use_linear_in_transformer=True)
 if KIND == "reforge":
-    from ldm_patched.ldm.modules.diffusionmodules.openaimodel import UNetModel
-    import ldm_patched.modules.ops as ops
+    LDM = "ldm_patched.ldm" if PKG == "ldm_patched" else "comfy.ldm"
+    UNetModel = importlib.import_module(LDM + ".modules.diffusionmodules.openaimodel").UNetModel
+    ops = importlib.import_module(MODS + ".ops")
     unet = UNetModel(image_size=16, operations=ops.disable_weight_init, **UCFG)
 else:
     from backend.nn.unet import IntegratedUNet2DConditionModel
@@ -234,7 +265,7 @@ class TinyModel:
 
     def __init__(self, dm):
         self.diffusion_model = dm
-        self.current_patcher = None
+        self.current_patcher = PATCHER
 
     def memory_required(self, shape, **kwargs):
         return 0
@@ -257,7 +288,7 @@ A.MAX_SHARE = 0.25                      # the tiny UNet's coarse layer is 1/4 of
 xs = torch.randn(B, 4, 16, 16)
 ss = torch.full((B,), 2.0)
 ctx = torch.randn(B, 12, D)
-c_entries = [{"cross_attn": ctx, "model_conds": {"c_crossattn": CrossAttn(ctx)}}]
+c_entries = [cond_entry(ctx)]
 with torch.no_grad():
     plain_pred = host.predict(tiny, c_entries, xs, ss, {})
     rec = A.Recorder([([3, 4], 12), None], (16, 16))
@@ -272,7 +303,7 @@ ok("map recorded for the row with tokens only", maps is not None and maps.shape 
 mask_conds = [{"crossattn": torch.randn(1, 12, D), "vector": None, "tokens": ([5, 6], 12)}]
 mplan = K.Plan("realistic", [K.Concept("t", "m", 1.0, 4.0)])
 eng9 = E.Engine(mplan, mask_conds, {**settings, "attn_mask": True, "attn_area": 0.2, "rotate": 0}, log=print)
-base_c = [{"cross_attn": ctx, "model_conds": {"c_crossattn": CrossAttn(ctx)}}]
+base_c = [cond_entry(ctx)]
 with torch.no_grad():
     cond_pred = host.predict(tiny, base_c, xs, ss, {})
     args9 = {"denoised": cond_pred.clone(), "cond_denoised": cond_pred, "uncond_denoised": cond_pred * 0.9,
@@ -337,8 +368,8 @@ x32 = torch.randn(1, 4, 32, 32)
 s32 = torch.full((1,), 2.0)
 c32 = torch.randn(1, 12, D)
 u32 = torch.randn(1, 12, D)
-ce = [{"cross_attn": c32, "model_conds": {"c_crossattn": CrossAttn(c32)}}]
-ue = [{"cross_attn": u32, "model_conds": {"c_crossattn": CrossAttn(u32)}}]
+ce = [cond_entry(c32)]
+ue = [cond_entry(u32)]
 fconds = [{"crossattn": torch.randn(1, 12, D), "vector": None, "tokens": ([5, 6], 12)}]
 fplan = K.Plan("realistic", [K.Concept("t", "m", 1.0, 4.0)])
 fset = {**settings, "attn_mask": True, "range_by": "Steps", "orthogonal": True}

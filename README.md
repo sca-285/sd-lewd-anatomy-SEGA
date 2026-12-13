@@ -25,7 +25,7 @@ Results depend on the checkpoint and prompt. SEGA can steer concepts the model h
 | WebUI | Status |
 |---|---|
 | Forge | Supported target |
-| reForge | Supported target |
+| reForge (older builds and the Gradio 6 / vendored ComfyUI builds) | Supported target |
 | Forge Classic (Neo) | Supported target |
 
 | Model family | Status |

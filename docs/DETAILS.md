@@ -589,7 +589,8 @@ sampling pass. That hook is a list on all three WebUIs, so it **chains** instead
 4. post-CFG functions registered after it.
 
 The concept call goes through the WebUI's own batch runner (`calc_cond_uncond_batch` on Forge /
-Neo, `calc_cond_batch` on reForge) with the same timestep, `model_options`, ControlNet and patches as
+Neo, `calc_cond_batch` on reForge, from `ldm_patched.modules.samplers` on older builds and from the
+vendored `comfy.samplers` on the Gradio 6 builds) with the same timestep, `model_options`, ControlNet and patches as
 the main call. Concept conditionings are encoded once with the checkpoint's own text encoder(s),
 SDXL size embedding included, and cached per checkpoint.
 
