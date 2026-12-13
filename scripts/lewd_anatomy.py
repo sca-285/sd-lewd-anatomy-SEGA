@@ -183,11 +183,11 @@ script_callbacks.on_after_component(_remember_prompt)
 
 
 def _make(cls, *args, **kwargs):
-    """Gradio 3.41 and 4: drop layout keywords an older component does not take."""
+    """Gradio 3.41 to 6: drop layout keywords an older component does not take."""
     try:
         return cls(*args, **kwargs)
     except TypeError:
-        for k in ("scale", "min_width", "info", "show_label"):
+        for k in ("scale", "min_width", "info", "show_label", "overflow_behavior"):
             kwargs.pop(k, None)
         return cls(*args, **kwargs)
 
@@ -416,7 +416,8 @@ class LewdAnatomy(scripts.Script):
                 listed = {k for _, keys in TABS for k in keys}
                 tabs = [(title, list(keys)) for title, keys in TABS]
                 tabs[-1][1].extend(s["key"] for s in SLIDERS if s["key"] not in listed)
-                with gr.Tabs(elem_id=eid("tabs"), elem_classes=["bs-tabs"]):
+                # Gradio 5+/6 hide tabs that do not fit behind a "..." menu; wrap shows all eight
+                with _make(gr.Tabs, elem_id=eid("tabs"), elem_classes=["bs-tabs"], overflow_behavior="wrap"):
                     for title, keys in tabs:
                         with gr.Tab(title, elem_id=eid("tab_" + title.split()[0].lower())):
                             for key in keys:

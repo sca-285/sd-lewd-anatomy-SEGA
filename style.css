@@ -179,13 +179,15 @@
 
 /* Slider tabs: one row of compact tab buttons, the active tab's cards below. */
 .bs-tabs > .tab-nav,
-.bs-tabs .tab-nav {
+.bs-tabs .tab-nav,
+.bs-tabs .tab-container:not(.visually-hidden) {
   flex-wrap: wrap !important;
   gap: 2px !important;
   border-bottom: 1px solid var(--border-color-primary, rgba(128, 128, 128, 0.38)) !important;
 }
 
-.bs-tabs .tab-nav button {
+.bs-tabs .tab-nav button,
+.bs-tabs .tab-container > button {
   min-height: 32px !important;
   padding: 4px 10px !important;
   font-size: 12px !important;
