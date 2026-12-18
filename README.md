@@ -10,11 +10,12 @@ Lewd Anatomy provides sliders for adjusting the proportions, anatomy, skin, body
 
 ## Features
 
-- **56 sliders across eight tabs** for pose, body proportions, muscle, adult anatomy, skin, arousal-related details, hair, and marks.
-- **Body presets** with multiple variants to get started without setting every slider by hand.
+- **69 controls across nine tabs** for pose and camera composition, subject and environment lighting, body proportions, muscle, adult anatomy, skin, arousal-related details, hair, and marks.
+- **Body, Pose, and Lighting presets** to start from coherent body proportions, 30 curated composition variants, or 15 coordinated light and shadow treatments.
 - **Profiles** for Realistic, Stylized, and Anime checkpoints, plus an Auto option that guesses from the checkpoint name.
 - **Prompt-aware edits** that steer traits relative to the image described by your prompt instead of changing the prompt itself.
-- **Optional masking and face protection** to help keep edits focused on the intended area.
+- **Fluid-specific concepts** distinguish surface moisture, anal lubrication, semen and perspiration; Realistic uses restrained, localized descriptions while Anime tags remain unchanged.
+- **Optional masking and face protection** to help keep edits focused on the intended area, including separate attention anchors for subject and environment lighting.
 - **Control and performance settings** for balancing slider influence, edit range, and generation time.
 - **PNG infotext support** so settings can be restored from compatible generated images.
 
@@ -50,7 +51,7 @@ After the repository is public, you can also use the WebUI's **Extensions → In
 
 1. Enable **Lewd Anatomy**. Start with the default settings.
 2. Choose a **Profile**: *Realistic* for photo-oriented checkpoints, *Stylized* for 2.5D / 3D / cartoon-style checkpoints, or *Anime* for tag-oriented checkpoints such as Pony, Illustrious, NoobAI, and Animagine. *Auto* makes a guess from the checkpoint name.
-3. Adjust only the sliders you need. **0** means off; negative values steer a trait lower than the prompt would normally produce, while positive values steer it higher.
+3. Adjust only the controls you need. **0 / Prompt default** means no instruction; sliders steer traits lower or higher than the prompt would normally produce, while dropdowns select a discrete pose, viewpoint, framing, lighting direction or anatomy state.
 4. Avoid asking the prompt and a slider for contradictory results. The prompt should describe the scene; use the slider to refine the relevant trait.
 5. Check the status line below the panel controls for active edits, estimated extra work, and warnings.
 
@@ -58,7 +59,7 @@ The **Guide** button beside *Profile* provides a short in-panel explanation. The
 
 ## Tips
 
-- **Start with a few sliders.** More active concepts usually mean more sampling work and longer generation times.
+- **Start with a few sliders.** Related Pose and Lighting controls are fused into five coordinated concept domains; other distinct body and detail concepts still add sampling work, which the status line estimates.
 - **Keep masking enabled** while learning the extension. It helps limit an edit to the intended area; it cannot guarantee that every other part of the image will remain unchanged.
 - **High CFG can amplify edits.** If the result looks exaggerated or unstable, try lowering CFG before increasing slider strength.
 - **Use a fixed seed and X/Y/Z plot** to compare slider values for your checkpoint.
@@ -67,7 +68,7 @@ The **Guide** button beside *Profile* provides a short in-panel explanation. The
 ## Important limitations
 
 - The extension steers the model during sampling. It does not edit the prompt, add a LoRA, or modify model weights.
-- Outputs are checkpoint-dependent and are not guaranteed to follow each slider precisely.
+- Outputs are checkpoint-dependent and are not guaranteed to follow each slider precisely. Lighting is semantic diffusion steering, not physical relighting; subject/background masks are approximate attention maps, not object segmentation.
 - DiT-based models may not work properly.
 - Lewd Anatomy does not run in ADetailer or Impact ADetailer repaint passes. During tiled upscaling, anatomy sliders are disabled on individual tiles to avoid pushing partial body regions in unintended ways. See the [technical reference](docs/DETAILS.md) for further compatibility notes.
 

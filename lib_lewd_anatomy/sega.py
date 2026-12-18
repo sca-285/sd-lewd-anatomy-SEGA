@@ -103,9 +103,9 @@ class Sega:
         until then only the live concepts are applied.
 
         Overlap budget: wherever several sliders (owners) edit the same pixels, their
-        summed edit there is kept within overlap_budget x the strongest single slider at
-        that pixel (norm over channels), before and after momentum. Nine sliders on one
-        crotch no longer add up into something the model cannot draw.
+        vector sum is kept within overlap_budget x the strongest single slider at that pixel
+        (norm over channels), before and after momentum. Opposing components cancel naturally;
+        aligned components can reinforce one another up to the bounded budget.
         """
         self.overlap = None
         n = len(diffs)
@@ -131,16 +131,14 @@ class Sega:
                 per = torch.stack([torch.stack([masked[i] for i in idx]).sum(0) for idx in groups]).float()
                 norms = per.pow(2).sum(2, keepdim=True).sqrt()                      # [S, B, 1, ...]
                 limit = float(overlap_budget) * norms.amax(0)
-                # Sign election (as TIES merging): where sliders push one latent value opposite
-                # ways, the minority's push is dropped instead of summed. Opposite pushes cancel
-                # into mush and still use up the budget; dropping them leaves the agreeing
-                # sliders more of it.
-                elected = torch.sign(per.sum(0, keepdim=True))
-                agree = ((torch.sign(per) == elected) | (per == 0)).to(per.dtype)
-                total = (per * agree).sum(0).to(total.dtype)
+                # Keep every owner's vector. Opposing directions naturally balance through
+                # vector addition; dropping the minority (sign election) erased useful nuance
+                # and made complementary controls feel rigid. The bounded magnitude below is
+                # still there to prevent runaway edits where many masks truly overlap.
+                total = per.sum(0).to(total.dtype)
                 live_per = torch.stack([torch.stack([masked[i] if live[i] else torch.zeros_like(masked[i])
                                                      for i in idx]).sum(0) for idx in groups]).float()
-                live_sum = (live_per * agree).sum(0).to(live_sum.dtype)
+                live_sum = live_per.sum(0).to(live_sum.dtype)
                 capped = pixel_cap(total, limit)
                 # what the warning in the console reports: how hard the cap bit, where
                 tn = total.float().pow(2).sum(1, keepdim=True).sqrt()

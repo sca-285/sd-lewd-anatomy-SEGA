@@ -27,9 +27,9 @@ PROFILE_CHOICES = ("Auto", "Realistic", "Anime", "Stylized")
 BASELINE_CHOICES = ("Prompt", "Negative")
 RANGE_CHOICES = ("Sigma", "Steps")
 # Who wins when the prompt and a slider disagree (as ControlNet's control modes):
-#   Balanced - Strength as set; an edit's part along the prompt's own guidance is dropped (Perp-Neg).
-#   Prompt   - the same, edits x 0.7: the prompt has the last word.
-#   Sliders  - edits x 1.3, nothing dropped: a slider may overrule the prompt ("large breasts" vs -2).
+#   Balanced - full edits at the set strength; aligned components can reinforce the prompt.
+#   Prompt   - Perp-Neg removes the component parallel to the prompt, with edits x 0.7.
+#   Sliders  - full edits x 1.3: a slider may overrule the prompt ("large breasts" vs -2).
 CONTROL_CHOICES = ("Balanced", "Prompt", "Sliders")
 CONTROL_CODES = {"Balanced": "balanced", "Prompt": "prompt", "Sliders": "sliders"}
 _CONTROL_OLD = {"my prompt is more important": "prompt", "sega is more important": "sliders", "sega": "sliders"}
@@ -45,7 +45,7 @@ DEFAULTS = {
     "hires": False,
     "baseline": "Prompt",
     "control": "Balanced",
-    "max_concepts": 6,      # most expensive knob: each concept is one more UNet pass per step
+    "max_concepts": 6,      # fallback rotation limit for un-fused concepts; Pose/Lighting are fused by domain
     "attn_mask": True,      # each edit only where its concept words attend: keeps face, background
     "protect_face": True,   # a face probe; every slider edit is zeroed on the face
     "attn_area": 0.2,       # share of the image a concept's mask covers (before feathering)
@@ -56,7 +56,7 @@ DEFAULTS = {
     "auto_batch": True,     # raise per_call while VRAM is free, halve it on out-of-memory
     "rotate": 0,            # 0 = automatic: concepts take turns only above Max concepts
     "staggered": True,      # shape sliders early in the range, detail sliders late
-    "orthogonal": True,     # Perp-Neg in Balanced / Prompt; Sliders turns it off
+    "orthogonal": None,     # legacy explicit override; None follows Control mode
     "range_by": "Sigma",    # Range start / end in noise level (same on every sampler)
     "isolate_strength": 0.6,
 }
@@ -92,8 +92,11 @@ def one_sided(s: dict) -> bool:
 
 
 def slider_range(s: dict) -> tuple:
-    """(minimum, maximum) of the UI slider: -2..+2, 0 neutral; 0..+2 for a one-sided slider."""
-    return (0 if one_sided(s) else -STEPS), STEPS
+    """(minimum, maximum) of the UI slider: -2..+2 by default, 0..+2 for one-sided,
+    or (-len(below), len(levels)) for custom-length sliders (e.g. Camera shot)."""
+    below = s.get("below") or []
+    levels = s.get("levels") or []
+    return (-len(below), len(levels))
 
 
 def step(value) -> int:
@@ -106,20 +109,23 @@ def step(value) -> int:
 
 
 def slider_step(s: dict, value) -> int:
-    """step(), kept inside the slider's own range (a one-sided slider has no - side)."""
+    """Integer step clamped to the slider's own range (supports custom ranges)."""
+    try:
+        v = int(round(float(value or 0)))
+    except (TypeError, ValueError, OverflowError):
+        return 0
     lo, hi = slider_range(s)
-    return max(lo, min(hi, step(value)))
+    return max(lo, min(hi, v))
 
 
 def step_names(s: dict) -> dict:
-    """{-2: name, -1: name, 1: name, 2: name} from the slider's 'below' and 'levels'
-    (only {1, 2} for a one-sided slider)."""
+    """{-len(below): name, ..., -1: name, 1: name, ..., len(levels): name}."""
     below, levels = list(s.get("below") or []), list(s["levels"])
-    if len(below) not in (0, STEPS) or len(levels) != STEPS:
-        raise ValueError(f"slider {s['key']!r} needs {STEPS} 'levels' and {STEPS} (or no) 'below' names")
-    names = {1: levels[0], 2: levels[1]}
-    if below:
-        names.update({-2: below[0], -1: below[1]})
+    if not levels:
+        raise ValueError(f"slider {s['key']!r} needs at least 1 'levels' name")
+    names = {i + 1: lvl for i, lvl in enumerate(levels)}
+    for idx, name in enumerate(below):
+        names[idx - len(below)] = name
     return names
 
 
@@ -132,7 +138,7 @@ def level_name(s: dict, value) -> str | None:
 def level_value(s: dict, name: str):
     """Inverse of level_name; accepts a level name or a number. None if unknown."""
     name = str(name).strip().lower()
-    if name in ("", "off", "neutral", "0"):
+    if name in ("", "off", "neutral", "prompt default", "0"):
         return 0
     for v, n in step_names(s).items():
         if n.lower() == name:
@@ -208,11 +214,23 @@ def resolve_profile(setting: str, checkpoint_name: str, table: dict) -> str:
     return "realistic"
 
 
-def step_gain(table: dict, value) -> float:
-    """How hard a step pushes: ±2 is a steady step up from ±1, not a jump."""
+def step_gain(table: dict, value, slider: dict = None) -> float:
+    """How hard a step pushes: ±2 is a steady step up from ±1, not a jump.
+    A slider may override with its own 'step_gain' map (e.g. uniform gain for framing)."""
+    try:
+        v = abs(int(round(float(value or 0))))
+    except (TypeError, ValueError, OverflowError):
+        return 0.0
+    if not v:
+        return 0.0
+    if slider and slider.get("step_gain"):
+        sg = slider["step_gain"]
+        if str(v) in sg:
+            return float(sg[str(v)])
+        if "default" in sg:
+            return float(sg["default"])
     gains = table.get("step_gain") or {"1": 0.6, "2": 1.2}
-    v = abs(step(value))
-    return float(gains.get(str(v), 0.0)) if v else 0.0
+    return float(gains.get(str(v), gains.get("default", 0.0)))
 
 
 def scene_genders(prompt: str, table: dict) -> set:
@@ -332,12 +350,22 @@ def plan(settings: dict, table: dict, profile: str, prompt: str = "") -> Plan:
                                     e.get("warmup"), ref, phase_of.get(slider), role, e.get("variants")))
 
     phase_of = {s["key"]: s.get("phase") for s in table["sliders"]}
+    skip_regions, skip_sliders, skip_source = _skip_rules(settings, table)
+
+    def skipped(s):
+        return s["key"] in skip_sliders or bool(s.get("region") and s.get("region") in skip_regions)
+
     moved_regions = {s.get("region") for s in table["sliders"]
-                     if s.get("region") and slider_step(s, (settings.get("sliders") or {}).get(s["key"], 0))}
+                     if s.get("region") and not skipped(s)
+                     and slider_step(s, (settings.get("sliders") or {}).get(s["key"], 0))}
+    skipped_labels = []
     for s in table["sliders"]:
         key = s["key"]
         v = slider_step(s, (settings.get("sliders") or {}).get(key, 0))
         if v == 0:
+            continue
+        if skipped(s):
+            skipped_labels.append(s["label"])
             continue
         if mixed and s.get("mixed_scene") == "off":
             out.notes.append(f"• {s['label']}: off (women + men)")
@@ -352,7 +380,7 @@ def plan(settings: dict, table: dict, profile: str, prompt: str = "") -> Plan:
             continue
         who = (settings.get("who") or {}).get(key) or s.get("who")
         toward_ok = toward_allowed(who, scene)
-        gain = step_gain(table, v)
+        gain = step_gain(table, v, s)
 
         # Away pushes are contrastive whenever the step has a 'toward' entry:
         # measured from the step's own concept, not from the bare baseline.
@@ -385,12 +413,13 @@ def plan(settings: dict, table: dict, profile: str, prompt: str = "") -> Plan:
                 add(key, target, 1.0, roles["toward"] * gain if push else 0.0, keep_zero=True, role="toward")
         # Only contrastive: without a toward concept to measure from, "away from
         # pectorals" is away from showing a chest at all, which is how clothes come back.
-        opposite = entry(found.get(names.get(-1 if v > 0 else 1)))
+        direct_choice = bool(s.get("direct")) and not bool(target and target.get("ref"))
+        opposite = None if direct_choice else entry(found.get(names.get(-1 if v > 0 else 1)))
         if ref is not None and opposite is not None and opposite["direction"] == "toward":
             # from a 'ref' step the opposite push is the whole edit: at toward strength
             role_gain = roles["toward"] if target.get("ref") else roles["opposite"]
             add(key, opposite, -1.0, role_gain * gain, ref=ref, role="opposite")
-        if v > 0 and not allow:
+        if v > 0 and not allow and not direct_choice:
             cap = entry(found.get("cap"))
             if cap is not None:
                 add(key, cap, -1.0, roles["cap"] * gain, ref=ref, role="cap")
@@ -408,9 +437,16 @@ def plan(settings: dict, table: dict, profile: str, prompt: str = "") -> Plan:
             wanted.setdefault(c.slider, set()).update(tags(c.text))
     out.concepts = [c for c in out.concepts if not (c.role == "cap" and any(
         tags(c.text) & w for k, w in wanted.items() if k != c.slider))]
-    moved = [s for s in table["sliders"] if slider_step(s, (settings.get("sliders") or {}).get(s["key"], 0))]
-    if len(moved) >= 10:
-        out.notes.append(f"⚠ {len(moved)} sliders: capped where they overlap")
+    if skipped_labels:
+        preview = ", ".join(skipped_labels[:4]) + ("..." if len(skipped_labels) > 4 else "")
+        out.notes.append(f"• {skip_source}: skipped {len(skipped_labels)} off-screen ({preview})")
+    moved = [s for s in table["sliders"]
+             if not skipped(s) and slider_step(s, (settings.get("sliders") or {}).get(s["key"], 0))]
+    pose_end = float((table.get("phases") or DEFAULT_PHASES).get("pose", (0.0, 0.35))[1])
+    if any(s.get("phase") == "lighting" for s in moved) and float(settings.get("end", DEFAULTS["end"])) <= pose_end:
+        out.notes.append("• Lighting & Atmosphere: no late window (Range ends before Pose is complete)")
+    # Do not infer overlap from the number of active controls. Actual overlap is measured
+    # per pixel by the denoiser after attention masks are available.
     lock = table.get("nudity_lock") or {}
     if lock and not settings.get("_no_lock") and nudity_lock(prompt):
         e = entry(((lock.get("concepts") or {}).get(profile)
@@ -419,15 +455,6 @@ def plan(settings: dict, table: dict, profile: str, prompt: str = "") -> Plan:
             out.concepts.append(Concept(NUDITY_LOCK, e["text"], -1.0, base * e["scale"] * float(lock.get("gain", 0.6)),
                                         None, None, lock.get("phase", "shape"), "away"))
             out.notes.append("• Nudity lock: on")
-    by_region = {}
-    for s in moved:
-        if s.get("region"):
-            # a fuse group is one description: it counts once
-            if not s.get("spots"):          # scars, moles... dot the skin, they do not pile up
-                by_region.setdefault(s["region"], set()).add(s.get("fuse") or s["key"])
-    for region, labels in by_region.items():
-        if len(labels) >= int(table.get("region_warn", 4)):
-            out.notes.append(f"⚠ {len(labels)} on {region}: capped, may smear")
     clashing = clashes(settings, table)
     if clashing:
         # Two sliders that pull the same body part opposite ways: each slider's 'opposite'
@@ -452,14 +479,17 @@ def plan(settings: dict, table: dict, profile: str, prompt: str = "") -> Plan:
             out.concepts.append(Concept("", NUDITY_REF, 1.0, 0.0))
     out.concepts = _drop_unused_refs(_merge(out.concepts))
     limit = int(settings.get("max_concepts", DEFAULTS["max_concepts"]) or 0)
-    if limit > 0 and len(out.concepts) > limit and int(settings.get("rotate", 0) or 0) <= 0:
-        out.concepts, shed = _shed(out.concepts, limit)
-        if shed:
-            out.notes.append(f"• Max {limit}: {shed} caps / counter-pushes dropped")
-    if limit > 0 and len(out.concepts) > limit and int(settings.get("rotate", 0) or 0) <= 0:
-        # nothing is dropped: above Max concepts they take turns (Rotate = Max), so the
-        # cost per step stays at about Max passes and every slider still acts
-        out.notes.append(f"• {len(out.concepts)} concepts > Max {limit}: take turns")
+    if limit > 0 and int(settings.get("rotate", 0) or 0) <= 0:
+        peak = peak_active(out.concepts, settings, table)
+        if peak > limit:
+            out.concepts, shed = _shed(out.concepts, limit, settings, table)
+            if shed:
+                out.notes.append(f"• Max {limit}: {shed} caps / counter-pushes dropped")
+            peak = peak_active(out.concepts, settings, table)
+        if peak > limit:
+            # nothing is dropped: above Max concepts at the same step they take turns (Rotate = Max),
+            # while non-overlapping phases run without rotating
+            out.notes.append(f"• {peak} concurrent concepts > Max {limit}: take turns")
     return out
 
 
@@ -467,23 +497,68 @@ FUSE_PREFIX = "fuse:"
 
 
 def _fuse(concepts: list, table: dict) -> tuple:
-    """Sliders that describe one body part (a slider's 'fuse' group: breasts + breast shape;
-    nipple size and melanin; penis and erection; veins, wetness and foreskin...) become ONE
-    concept per role, within one phase, when two or more of them are moved: "large breasts, perky breasts",
-    "large areolae, erect nipples, brown nipples". A checkpoint draws one coherent part from
-    one description; three separate edits on the same few pixels drew a smeared or doubled
-    nipple. Strength: the strongest member's, not the sum. Members whose toward push is
-    blocked (Who) or that only push away stay on their own."""
+    """Fuse controls which jointly describe one semantic domain into one conditioning.
+
+    The fused phrase is predicted once, so complementary controls cooperate in the same
+    latent update instead of taking turns or competing through stale differences. The
+    strongest member sets the base strength; a small bounded synergy bonus rewards genuinely
+    multi-control descriptions without making strength grow linearly with slider count.
+    Seeded alternatives are preserved when a member (Pose style) supplies them.
+    """
     by_key = slider_by_key(table)
     groups = {}
     for c in concepts:
         conf = by_key.get(c.slider) or {}
         g = conf.get("fuse")
         if g and c.role == "toward" and c.scale > 0:
-            # within one phase only: a size push (shape) fused with veins (detail) would run on
-            # into the last, low-noise steps and smear the part
             groups.setdefault(f"{g}@{conf.get('phase') or 'shape'}", []).append(c)
     out, notes = list(concepts), []
+    synergy = max(0.0, float(table.get("fuse_synergy", 0.08)))
+    synergy_cap = max(1.0, float(table.get("fuse_synergy_cap", 1.35)))
+
+    def joined(cs, variant_index=None):
+        seen = []
+        for c in cs:
+            text = c.variants[variant_index % len(c.variants)] if variant_index is not None and c.variants else c.text
+            for part in (p.strip() for p in text.split(",")):
+                if part and part not in seen:
+                    seen.append(part)
+        return ", ".join(seen)
+
+    def joined_variants(cs):
+        varying = [c for c in cs if c.variants]
+        if not varying:
+            return None
+        # Pose style is the only current seeded member. A bounded cross-product keeps this
+        # helper safe if more controls gain variants in a later release.
+        count = 1
+        for c in varying:
+            count *= len(c.variants)
+        if count > 32:
+            varying = varying[:1]
+            count = len(varying[0].variants)
+        results = []
+        for i in range(count):
+            texts = []
+            remainder = i
+            for c in cs:
+                if c.variants and c in varying:
+                    index = remainder % len(c.variants)
+                    remainder //= len(c.variants)
+                    texts.append(c.variants[index])
+                else:
+                    texts.append(c.text)
+            # deduplicate comma-separated fragments while keeping composition order
+            parts = []
+            for text in texts:
+                for part in (p.strip() for p in text.split(",")):
+                    if part and part not in parts:
+                        parts.append(part)
+            candidate = ", ".join(parts)
+            if candidate not in results:
+                results.append(candidate)
+        return tuple(results) if len(results) > 1 else None
+
     for g, towards in groups.items():
         members = []
         for c in towards:
@@ -494,18 +569,13 @@ def _fuse(concepts: list, table: dict) -> tuple:
         member_texts = {c.text for c in towards}
         fused_key = FUSE_PREFIX + g
         phase = g.split("@", 1)[1]
-
-        def joined(cs):
-            seen = []
-            for c in cs:
-                for part in (p.strip() for p in c.text.split(",")):
-                    if part and part not in seen:
-                        seen.append(part)
-            return ", ".join(seen)
-
-        toward = Concept(fused_key, joined(towards), 1.0, max(c.scale for c in towards),
+        variants = joined_variants(towards)
+        fused_text = variants[0] if variants else joined(towards)
+        bonus = min(synergy_cap, 1.0 + synergy * (len(members) - 1))
+        fused_scale = max(c.scale for c in towards) * bonus
+        toward = Concept(fused_key, fused_text, 1.0, fused_scale,
                          None if any(c.warmup is None for c in towards) else min(c.warmup for c in towards),
-                         None, phase, "toward")
+                         None, phase, "toward", variants)
         new = [toward]
         for role in ("opposite", "cap"):
             group = [c for c in out if c.slider in members and c.role == role and c.ref in member_texts]
@@ -520,22 +590,50 @@ def _fuse(concepts: list, table: dict) -> tuple:
     return out, notes
 
 
+def _skip_rules(settings: dict, table: dict) -> tuple:
+    """(regions, sliders, source_label) skipped by an active framing slider (e.g. close-up)."""
+    values = settings.get("sliders") or {}
+    regions, sliders, source = set(), set(), None
+    for s in table["sliders"]:
+        if not (s.get("skip_regions") or s.get("skip_sliders")):
+            continue
+        lname = level_name(s, values.get(s["key"], 0))
+        if not lname:
+            continue
+        sr = (s.get("skip_regions") or {}).get(lname) or []
+        ss = (s.get("skip_sliders") or {}).get(lname) or []
+        if sr or ss:
+            regions.update(sr)
+            sliders.update(ss)
+            source = lname
+    return regions, sliders, source
+
+
 def clashes(settings: dict, table: dict) -> list:
     """[(slider a, slider b)] of the table's 'clashes' that the current values hit:
     e.g. Belly + with Abs + (a pot belly and a six-pack on the same belly)."""
     values = settings.get("sliders") or {}
     by_key = slider_by_key(table)
+    skip_regions, skip_sliders, _ = _skip_rules(settings, table)
     out = []
     for rule in table.get("clashes", []):
         a, b = rule["sliders"]
         if a not in by_key or b not in by_key:
             continue
+        if (a in skip_sliders or by_key[a].get("region") in skip_regions
+                or b in skip_sliders or by_key[b].get("region") in skip_regions):
+            continue
         va, vb = slider_step(by_key[a], values.get(a, 0)), slider_step(by_key[b], values.get(b, 0))
         if va == 0 or vb == 0:
             continue
-        sa, sb = (1 if va > 0 else -1), (1 if vb > 0 else -1)
-        if [sa, sb] in rule["signs"]:
-            out.append((a, b))
+        if "steps" in rule:
+            na, nb = level_name(by_key[a], va), level_name(by_key[b], vb)
+            if [na, nb] in rule["steps"]:
+                out.append((a, b))
+        else:
+            sa, sb = (1 if va > 0 else -1), (1 if vb > 0 else -1)
+            if [sa, sb] in rule.get("signs", []):
+                out.append((a, b))
     return out
 
 
@@ -559,6 +657,10 @@ def _conf(table: dict, key: str) -> dict:
                     words.append(w)
         if words:
             conf["mask_words"] = words
+        if members and all(s.get("scope") == "global" for s in members):
+            conf["scope"] = "global"
+        if members and all(bool(s.get("keep_face")) for s in members):
+            conf["keep_face"] = True
         waits = sorted({w for s in members for w in (s.get("wait_for") or [])})
         if waits:
             conf["wait_for"] = waits
@@ -574,10 +676,10 @@ def _conf(table: dict, key: str) -> dict:
 
 def face_policy(concepts: list, table: dict, settings: dict) -> list:
     """How each concept's edit treats the face, with Protect face on:
-      'full'     - zeroed on the whole face (body sliders, Pose energy, Camera height);
+      'full'     - zeroed on the whole face (body sliders and Pose controls except Camera angle and Head turn);
       'features' - zeroed only on eyes, eyebrows, nose and lips, the core of the face mask (Facial hair,
                    Skin realism, Cum: they have to reach jaw, chin, cheeks, forehead, hair);
-      'none'     - not at all (Head turn: turning the face is its job).
+      'none'     - not at all (Camera angle and Head turn need to redraw the face from a new view or gaze).
     """
     keep = keep_face(concepts, table, settings)
     out = []
@@ -591,16 +693,16 @@ def face_policy(concepts: list, table: dict, settings: dict) -> list:
 
 
 def global_scope(concepts: list, table: dict) -> list:
-    """Per concept: True for a slider with 'scope': 'global' (the Pose tab). A pose or a
-    camera angle is the whole picture: no concept mask, and no Protect face (a face held
-    in place while the body turns would tear)."""
+    """Per concept: True for a whole-frame composition edit. Posture and camera controls can
+    bypass the concept attention mask; Pose energy/style stay localized to their attended body
+    parts. Protect face is handled separately by face_policy."""
     return [_conf(table, c.slider).get("scope") == "global" for c in concepts]
 
 
 def keep_face(concepts: list, table: dict, settings: dict) -> list:
-    """Per concept: a Pose slider marked 'keep_face' (Pose energy, Camera height) while Protect
-    face is on. Its edit is zeroed on the face like a body slider's; the face mask follows the
-    head every step. Head turn is never one of them: turning the face is its job."""
+    """Per concept: a Pose slider marked 'keep_face' while Protect face is on. Its edit is zeroed
+    on the face like a body slider's; the face mask follows the head every step. Camera angle and
+    Head turn are not marked: both need to redraw the face from a new view or gaze."""
     if not settings.get("protect_face", DEFAULTS["protect_face"]):
         return [False] * len(concepts)
     return [bool(_conf(table, c.slider).get("keep_face")) for c in concepts]
@@ -643,18 +745,51 @@ def _earliest(a, b):
     return None if a is None or b is None else min(a, b)
 
 
-def _shed(concepts: list, limit: int) -> tuple:
+def _over_limit_indices(concepts: list, limit: int, settings: dict, table: dict) -> set:
+    """Indices of concepts participating at any step whose concurrent count exceeds `limit`."""
+    if not concepts or limit <= 0:
+        return set()
+    wins = windows(concepts, settings, table)
+    pts = sorted({p for lo, hi in wins for p in (lo, hi)})
+    over = set()
+    for t in pts:
+        idx = [i for i, (lo, hi) in enumerate(wins) if lo <= t <= hi]
+        if len(idx) > limit:
+            over.update(idx)
+    return over
+
+
+def peak_active(concepts: list, settings: dict, table: dict) -> int:
+    """Maximum number of concepts whose schedule windows overlap at the same step."""
+    if not concepts:
+        return 0
+    wins = windows(concepts, settings, table)
+    pts = sorted({p for lo, hi in wins for p in (lo, hi)})
+    return max((sum(1 for lo, hi in wins if lo <= t <= hi) for t in pts), default=0)
+
+
+def _shed(concepts: list, limit: int, settings: dict | None = None, table: dict | None = None) -> tuple:
     """Above Max concepts, before anything takes turns: leave out what detail sliders can best
     do without, first their caps, then their counter-pushes ('opposite'), then shape sliders'
-    caps (a cap only matters past the size a step asks for). Every slider is then
-    still computed on every step: two hair sliders (3 concepts each) no longer take turns at
-    Max 6, which reused stale, fading differences and blurred both. A counter-push that IS
-    the edit (from a 'ref' step, whose toward push is 0) stays."""
+    caps (a cap only matters past the size a step asks for). When `settings` and `table` are
+    given, only concurrent over-limit windows trigger shedding and only concepts in those
+    windows are candidates. A counter-push that IS the edit (from a 'ref' step) stays."""
     out = list(concepts)
     shed = 0
+    by_window = settings is not None and table is not None
     for role, phases in (("cap", ("detail",)), ("opposite", ("detail",)), ("cap", ("shape", "fix"))):
-        while len(out) > limit:
-            pick = [c for c in out if c.role == role and c.phase in phases and c.scale > 0
+        while True:
+            if by_window:
+                over = _over_limit_indices(out, limit, settings, table)
+                if not over:
+                    break
+            elif len(out) <= limit:
+                break
+            else:
+                over = None
+            pick = [c for idx, c in enumerate(out)
+                    if (over is None or idx in over)
+                    and c.role == role and c.phase in phases and c.scale > 0
                     and not (role == "opposite" and any(t.text == c.ref and t.scale == 0 for t in out))]
             if not pick:
                 break
@@ -687,7 +822,7 @@ def expected_extra(concepts: list, settings: dict, table: dict) -> float:
         return 0.0
     # over the whole schedule: detail windows run past the range end, Pose ones start before it
     wins = windows(concepts, settings, table)
-    rotate = effective_rotate(settings, len(concepts))
+    rotate = effective_rotate(settings, peak_active(concepts, settings, table))
     samples, total = 101, 0.0
     for k in range(samples):
         t = k / (samples - 1)
@@ -825,6 +960,22 @@ def _read_item(raw: str, out: dict, by_key: dict, table: dict) -> None:
         out["allow"] = value.lower() in ("on", "true", "1", "yes")
     elif key == "hires":
         out["hires"] = value.lower() in ("on", "true", "1", "yes")
+    elif key == "camera-angle" and "camera-roll" in by_key:
+        # Older builds stored Dutch tilt as camera-angle=+3 / dutch-angle. It is now
+        # an independent Camera roll choice; preserve it when pasting old infotext.
+        old_name = str(value).strip().lower()
+        try:
+            old_number = float(old_name)
+        except (TypeError, ValueError, OverflowError):
+            old_number = None
+        if old_name in ("dutch-angle", "dutch", "dutch-tilt") or (old_number is not None and old_number > 2):
+            out["sliders"]["camera-roll"] = level_value(by_key["camera-roll"], "dutch-tilt") or 0
+        else:
+            v = level_value(by_key[key], value)
+            if v is not None:
+                out["sliders"][key] = v
+        if extra and extra in WHO_FROM_CODE and by_key[key].get("who"):
+            out["who"][key] = WHO_FROM_CODE[extra]
     elif key in by_key:
         v = level_value(by_key[key], value)
         if v is not None:
@@ -850,10 +1001,11 @@ def control_gain(table: dict, mode: str) -> float:
 
 
 def orthogonal_on(settings: dict) -> bool:
-    """Perp-Neg in Balanced and Prompt; off in Sliders (a slider may then overrule the prompt)."""
-    if control_mode(settings) == "sliders":
-        return False
-    return bool(settings.get("orthogonal", DEFAULTS["orthogonal"]))
+    """Perp-Neg is reserved for Prompt mode; an explicit legacy override remains readable."""
+    override = settings.get("orthogonal")
+    if override is not None:
+        return bool(override)
+    return control_mode(settings) == "prompt"
 
 
 def baseline(settings: dict) -> str:
@@ -941,9 +1093,17 @@ def windows(concepts: list, settings: dict, table: dict) -> list:
     def win(phase):
         if phase == "pose":
             # Pose, camera and head turn are decided by the composition, in the first steps,
-            # before Range start: a fixed window of the whole schedule, not of the range
+            # before Range start: a fixed window of the whole schedule, not of the range.
             lo, hi = phases.get("pose", (0.0, 0.35))
             return float(lo), float(hi)
+        if phase == "lighting":
+            # Lighting follows composition and is constrained to the user's Range window.
+            # It remains late even when Staggered is disabled, and never overlaps the Pose phase.
+            lo, hi = phases.get("lighting", (0.55, 1.0))
+            pose_end = float((phases.get("pose") or (0.0, 0.35))[1])
+            start = max(a + (b - a) * float(lo), pose_end + 1e-6)
+            end = min(1.0, a + (b - a) * float(hi))
+            return (start, end) if end > start else (1.0, 0.0)  # no lighting window if Range ends too early
         if phase == "fix":
             # Anatomy fix never runs in the first, composition-setting steps (moving a limb
             # then re-poses the whole body, face included)
@@ -1015,7 +1175,7 @@ def passes_per_step(concepts: list, settings: dict, table: dict, samples: int = 
     if b <= a:
         return 0.0
     wins = windows(concepts, settings, table)
-    rotate = effective_rotate(settings, len(concepts))
+    rotate = effective_rotate(settings, peak_active(concepts, settings, table))
     total = 0.0
     for k in range(samples):
         t = a + (b - a) * k / (samples - 1)

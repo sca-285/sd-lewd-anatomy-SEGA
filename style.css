@@ -473,3 +473,23 @@
   font-style: italic;
   opacity: 0.9;
 }
+
+
+/* Per-slider target filters are available on demand, not repeated under every slider. */
+.bs-who-overrides {
+  margin: 10px 4px 4px !important;
+  padding: 6px 8px !important;
+  border: 1px solid var(--border-color-primary, rgba(128, 128, 128, 0.28)) !important;
+  border-radius: 7px !important;
+}
+
+.bs-who-overrides > summary,
+.bs-who-overrides summary {
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  opacity: 0.85;
+}
+
+.bs-who-overrides .bs-who {
+  margin: 4px 0 8px !important;
+}

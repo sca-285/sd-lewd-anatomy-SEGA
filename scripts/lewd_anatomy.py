@@ -46,44 +46,77 @@ def options_value(settings: dict) -> list:
 # Tabs in the order the layers run (see the Guide): the composition first, then shapes, then
 # details; inside a tab, shape sliders before detail sliders.
 TABS = (
-    ("Pose", ("pose-energy", "pose-style", "camera-height", "head-turn")),
-    ("Body", ("masc-fem", "shoulders", "waist", "hips", "thighs", "butt", "anatomy-fix", "nipples",
-                "nipple-color", "anus")),
-    ("Muscle", ("muscle", "body-fat", "belly", "lats", "biceps", "abs", "v-line", "back")),
-    ("Female", ("breasts", "breast-shape", "vulva", "vulva-puffy", "vulva-texture")),
-    ("Male", ("penis", "penis-girth", "testicles", "pectorals", "penis-veins", "scrotum", "foreskin")),
-    ("Skin", ("skin-tone", "skin-realism", "flush", "sweat", "cellulite")),
-    ("Arousal", ("erection", "nipple-state", "vulva-wetness", "penis-wetness", "anus-wetness", "cum")),
-    ("Hair & marks", ("facial-hair", "body-hair", "armpit-hair", "pubic-hair", "limb-hair", "scars", "stretch-marks", "moles",
-                      "birthmarks", "freckles", "wrinkles")),
+    ("Pose", (
+        ("Pose direction", ("pose-energy", "pose-style", "posture")),
+        ("Camera", ("camera-shot", "camera-height", "camera-angle", "camera-roll", "head-turn")),
+    )),
+    ("Lighting & Atmosphere", (
+        ("Subject lighting", ("lighting-direction", "lighting-softness", "shadow-depth", "rim-light", "subject-light-temperature")),
+        ("Environment lighting", ("ambient-illumination", "environment-contrast", "color-temperature", "background-shadow")),
+    )),
+    ("Body", (
+        ("Body frame", ("masc-fem", "shoulders", "waist", "hips", "thighs", "butt")),
+        ("Correction", ("anatomy-fix",)),
+        ("Anatomical details", ("nipples", "anus")),
+    )),
+    ("Muscle", (
+        ("Overall build", ("muscle", "body-fat", "belly")),
+        ("Upper body", ("pectorals", "lats", "biceps")),
+        ("Core & back", ("abs", "v-line", "back")),
+    )),
+    ("Female", (
+        ("Breasts", ("breasts", "breast-shape")),
+        ("Vulva", ("vulva", "vulva-puffy", "vulva-texture")),
+    )),
+    ("Male", (
+        ("Anatomy", ("penis", "penis-girth", "testicles")),
+        ("Surface details", ("penis-veins", "scrotum", "foreskin")),
+    )),
+    ("Skin", (
+        ("Skin tone & texture", ("skin-tone", "skin-realism")),
+        ("Pigmentation", ("nipple-color",)),
+        ("Surface details", ("flush", "sweat", "cellulite")),
+    )),
+    ("Arousal", (
+        ("Arousal response", ("erection", "nipple-state")),
+        ("Wetness & fluids", ("vulva-wetness", "penis-wetness", "anus-wetness", "cum")),
+    )),
+    ("Hair & marks", (
+        ("Hair", ("facial-hair", "body-hair", "armpit-hair", "pubic-hair", "limb-hair")),
+        ("Skin marks", ("scars", "stretch-marks", "moles", "birthmarks", "freckles", "wrinkles")),
+    )),
 )
 
 GUIDE = """
-**Body preset** · fills the body sliders for the chosen Profile (not Pose, Arousal, skin tone) and sets *Mask area*, *Max concepts* (nothing takes turns, up to 16) and *Anti-burn* (from your CFG) to match; tweak any of them after.
+**Body preset** · fills its body/anatomy scope for the chosen Profile and adjusts *Mask area* and *Anti-burn* to match. It does not change *Max concepts*; the status line shows the estimated cost so you can choose the speed / freshness trade-off yourself. It leaves Pose, Arousal, Anus, Skin tone, Nipple & areola tone, Flush, Sweat and Anatomy fix alone. Hair and skin-mark variants are included where named.
 
 **Sliders** · 0 = off · − smaller than the prompt would give · + larger. Don't also write that size in the prompt.
 
-**Pose** · *Pose energy*: how much the body moves · *Pose style*: − powerful, confident · + graceful, sensual, hers or his by the prompt, a different pose per image seed (off with both in the prompt). Exact poses: prompt or ControlNet OpenPose.
+**Pose** · *Pose energy*: how much the body moves · *Pose style*: − powerful or confident · + graceful or sensual, expressed through body position and hand placement rather than costume or character styling. Variants follow the detected scene gender; mixed-gender scenes use the neutral set. A different variant is selected per image seed. Both controls use body-part attention masks to keep their edits closer to the torso and limbs. *Posture*: standing, leaning, sitting, kneeling, lying, side-lying, supine, prone, reclining, all-fours or one-knee · *Camera shot*: close-up to wide shot · *Camera height*: elevation · *Viewpoint*: front, three-quarter, side, over-shoulder or from-behind · *Camera roll*: optional Dutch tilt · *Head turn*: gaze and head direction. Exact poses: prompt or ControlNet OpenPose.
 
-**Tabs run left to right** · Pose (composition, first steps) → Body, Muscle, Female, Male (shapes) → Skin, Arousal, Hair & marks (details, last steps). Inside a tab, shapes come first. Skin tone and Erection are shapes too.
+**Lighting & Atmosphere** · subject controls (direction, softness, shadow depth, rim light and subject-light temperature) use face/body/hair attention; environment controls (ambient illumination, contrast, color temperature and background shadows) use background/surroundings attention. This is prompt-aware steering, not physical relighting or segmentation. Background edits work best when the prompt describes a setting; no exact subject/background boundary or new light source is guaranteed.
+
+**Tabs run left to right** · Pose → Lighting & Atmosphere → Body → Muscle → Female → Male → Skin → Arousal → Hair & marks. Sections keep related controls together; shape controls come before details where applicable.
 
 **Start with the defaults.** Too weak → raise *Strength*. Size still exaggerated → lower CFG (4 – 6 on SDXL).
 
 **Profile** must match the checkpoint: Realistic (photo), Stylized (2.5D / 3D / cartoon in sentences), Anime (Pony, Illustrious, NoobAI and their merges: tags). Auto reads the checkpoint name.
 
-**Control mode** · *Balanced* as set · *Prompt* gentler (× 0.7), the prompt wins · *Sliders* stronger (× 1.3), a slider may overrule the prompt.
+**Control mode** · *Balanced* (× 1.0) keeps aligned edits working together · *Prompt* (× 0.7) uses Perp-Neg to remove the part of each edit already pushed by the prompt · *Sliders* (× 1.3) gives slider edits more weight without Perp-Neg.
 
-**Protect face** · body sliders leave the whole face alone, Pose energy, Pose style and Camera height too (fewer changes, not none). Facial hair, Skin tone, Skin realism, Cum, the marks and Wrinkles keep off only eyes, eyebrows, nose and lips. Head turn turns it. Same face in every image: IP-Adapter FaceID / PuLID.
+**Who filters** · each slider starts with its own target (Everyone, Women or Men). Per-slider overrides are grouped in a collapsed *Who filters* section at the bottom of each tab, so they stay out of the way until needed.
+
+**Protect face** · body sliders leave the whole face alone. Subject-lighting controls allow lighting changes across facial planes while keeping core facial features protected. Pose energy, Pose style, Posture, Camera shot, Camera height and Camera roll do too. Viewpoint and Head turn are not protected because they need to redraw the face from a new view or gaze. This reduces face changes, not all of them. Facial hair, Skin realism, Cum, the marks and Wrinkles keep off only eyes, eyebrows, nose and lips; Skin tone keeps off the face core. Same face in every image: IP-Adapter FaceID / PuLID.
 
 **Other options** · *Concept mask*: each edit on its own body part · *Allow exaggerated*: no size cap on + steps · *Hires fix*: sliders in the hires pass too (never Pose).
 
 **Range** · where in the steps the sliders act. Face drifts → start later (0.15 – 0.20).
 
-**Overlap** · sliders of one part are fused into one description; details wait for shapes; where sliders meet, the sum is capped; the status line warns when it gets heavy or slow. Fewer sliders = stronger, cleaner edits.
+**Overlap & synergy** · related controls are fused into shared descriptions (Pose: body mechanics / framing / viewpoint; Lighting: subject / environment; anatomy: matching body parts). Their texts cooperate in one prediction, with a small bounded synergy boost. Opposing edits balance naturally; aligned edits reinforce within a per-pixel safety budget. The warning appears only when measured overlap is actually being cut, not just because many sliders are on.
 
 **Nudity lock** · automatic: *nude* / *naked* with no partial nudity, garment or clothed person pushes clothes away.
 
-**Anatomy fix** · only pushes away from extra fingers, limbs, nipples, genitals. **Cum** lands where the prompt says, face and hair too. Blush on the face is the prompt's.
+**Anatomy fix** · only pushes away from extra fingers, limbs, nipples, genitals. **Wetness & fluids** · Realistic uses restrained surface moisture, localized droplets or lubrication instead of defaulting to a glossy or dripping look. **Cum** follows the location described in the prompt (face and hair too when named); it cannot infer a precise location that the prompt does not give. Sweat stays in Skin.
 
 **Advanced** · *Baseline*: Prompt keeps scene and clothes, Negative is classic SEGA (CFG > 1) · *Mask area*: how much one edit may touch · *Max concepts*: above it they take turns (softer) · *Anti-burn*: 0.5 – 0.7 for CFG 8 – 12 · *Keep apart*: words of one person in a couple, so hair colour or size does not leak.
 
@@ -109,10 +142,10 @@ SLIDERS = K.sliders(TABLE)          # the UI is built from the table as it is at
 BY_KEY = K.slider_by_key(TABLE)
 
 
-def _load_presets():
+def _load_presets(filename="presets.json"):
     import json
     try:
-        with open(os.path.join(EXT_ROOT, "data", "presets.json"), encoding="utf-8") as f:
+        with open(os.path.join(EXT_ROOT, "data", filename), encoding="utf-8") as f:
             data = json.load(f)
     except (OSError, ValueError):
         return [], {}
@@ -120,20 +153,40 @@ def _load_presets():
     return scope, {p["name"]: p for p in data.get("presets", [])}
 
 
-PRESET_SCOPE, PRESETS = _load_presets()
+PRESET_SCOPE, PRESETS = _load_presets("presets.json")
+POSE_PRESET_SCOPE, POSE_PRESETS = _load_presets("pose_presets.json")
+LIGHTING_PRESET_SCOPE, LIGHTING_PRESETS = _load_presets("lighting_presets.json")
 NO_PRESET = "None"
 
 
-def preset_values(name, variant=None, profile="realistic") -> list:
-    """Slider values (in PRESET_SCOPE order) for a preset, variant and profile, or None to leave
+def _ui_default(key):
+    return "Prompt default" if BY_KEY[key].get("ui") == "dropdown" else 0
+
+
+def _ui_value(key, value):
+    """Present a numeric internal value in the component chosen by the slider metadata."""
+    slider = BY_KEY[key]
+    if slider.get("ui") == "dropdown":
+        return K.level_name(slider, value) or "Prompt default"
+    return value
+
+
+def _ui_values(scope, values):
+    return [_ui_value(key, value) for key, value in zip(scope, values)]
+
+
+def preset_values(name, variant=None, profile="realistic", presets=None, scope=None) -> list:
+    """Slider values (in scope order) for a preset, variant and profile, or None to leave
     them. The preset's per-profile overrides apply; a slider off on that profile stays 0."""
-    p = PRESETS.get(name)
+    presets = PRESETS if presets is None else presets
+    scope = PRESET_SCOPE if scope is None else scope
+    p = presets.get(name)
     if not p:
         return None
     v = next((v for v in p["variants"] if v["name"] == variant), p["variants"][0])
     values = {**v["sliders"], **((p.get("profiles") or {}).get(profile) or {})}
     out = []
-    for key in PRESET_SCOPE:
+    for key in scope:
         s = BY_KEY[key]
         lo, hi = K.slider_range(s)
         value = max(lo, min(hi, int(values.get(key, 0) or 0)))
@@ -145,24 +198,22 @@ BIG_PARTS = ("shoulders", "waist", "hips", "thighs", "butt", "lats", "back", "be
 
 
 def preset_settings(values: list, profile: str, prompt: str = "", cfg=None) -> tuple:
-    """(Mask area, Max concepts, Anti-burn) a preset's slider values call for.
-    Mask area: bigger with more big parts moved (waist, hips, shoulders...: they cover more of the
-    image than the default 0.2 lets an edit touch). Max concepts: as many as the plan computes, so
-    nothing takes turns, 6 to 16. Anti-burn: by CFG (None = leave it), many sliders push harder."""
+    """(Mask area, Anti-burn) a body preset may tune without hiding compute changes.
+
+    Max concepts remains the user's choice: silently raising it to every concept in a preset
+    made complex presets unexpectedly expensive. The status line reports estimated passes so
+    users can raise the limit deliberately when they prefer fresher edits over speed.
+    """
     sliders = {k: v for k, v in zip(PRESET_SCOPE, values) if v}
     big = sum(1 for k in BIG_PARTS if sliders.get(k))
     area = round(min(0.35, 0.2 + 0.03 * big), 2)
-    who = {k: "Everyone" for k in sliders if BY_KEY[k].get("who")}
-    plan = K.plan({**K.DEFAULTS, "enabled": True, "sliders": sliders, "who": who, "max_concepts": 0},
-                  TABLE, profile, prompt or "")
-    max_c = max(int(K.DEFAULTS["max_concepts"]), min(16, len(plan.concepts)))
     rescale = None
     if cfg is not None:
         cfg = float(cfg)
         rescale = 0.0 if cfg <= 7.5 else 0.3 if cfg <= 8.5 else 0.5 if cfg <= 10.5 else 0.7
         if rescale and len(sliders) >= 7:
             rescale = min(0.7, rescale + 0.1)
-    return area, max_c, rescale
+    return area, rescale
 
 
 def _panel_profile(choice) -> str:
@@ -238,7 +289,11 @@ def from_args(args) -> dict:
         elif kind == "top":
             out[key] = value
         elif kind == "slider":
-            out["sliders"][key] = value
+            if BY_KEY[key].get("ui") == "dropdown":
+                resolved = K.level_value(BY_KEY[key], value)
+                out["sliders"][key] = 0 if resolved is None else resolved
+            else:
+                out["sliders"][key] = value
         else:
             out["who"][key] = value
     return out
@@ -371,7 +426,7 @@ class LewdAnatomy(scripts.Script):
                         slider("rescale", 0.0, 1.0, 0.05, "Anti-burn")
                 _no_ui_config(*(comps[("top", k)] for k in TOP_KEYS if k != "enabled"))
 
-                resets, all_sliders = [], []
+                resets, all_sliders, all_slider_defaults = [], [], []
 
                 def add_slider(key):
                     s = BY_KEY.get(key)
@@ -379,28 +434,37 @@ class LewdAnatomy(scripts.Script):
                         return
                     lo, hi = K.slider_range(s)
                     names = K.step_names(s)
+                    default_ui = _ui_default(key)
+                    is_dropdown = s.get("ui") == "dropdown"
                     info = " · ".join(f"{v:+d} {names[v]}" if v else "0 off" for v in range(lo, hi + 1))
                     with gr.Group(elem_classes=["bs-card"]):
                         with gr.Row(elem_classes=["bs-card-head"]):
-                            slider = _make(gr.Slider, lo, hi, value=0, step=1, label=s["label"],
-                                           elem_id=eid(s["key"]), scale=5, elem_classes=["bs-slider"])
+                            if is_dropdown:
+                                options = ["Prompt default"] + [names[v] for v in range(lo, 0)] + [names[v] for v in range(1, hi + 1)]
+                                choices = [(name if name == "Prompt default" else name.capitalize(), name)
+                                           for name in options]
+                                slider = _make(gr.Dropdown, choices=choices, value=default_ui, label=s["label"],
+                                               elem_id=eid(s["key"]), scale=5, elem_classes=["bs-slider"])
+                            else:
+                                slider = _make(gr.Slider, lo, hi, value=0, step=1, label=s["label"],
+                                               elem_id=eid(s["key"]), scale=5, elem_classes=["bs-slider"])
                             comps[("slider", s["key"])] = slider
                             all_sliders.append(slider)
+                            all_slider_defaults.append(default_ui)
                             _no_ui_config(slider)
-                            if not GRADIO4:      # Gradio 4 sliders have their own reset button
+                            if not GRADIO4 or is_dropdown:  # dropdowns have no built-in reset control
                                 reset = _make(gr.Button, "↺", elem_id=eid(f"{s['key']}_reset"),
                                               elem_classes=["lewdanatomy-reset"], scale=0, min_width=32)
-                                resets.append((reset, slider))
-                        gr.Markdown(info, elem_classes=["bs-legend"])
+                                resets.append((reset, slider, default_ui))
+                        if not is_dropdown:
+                            gr.Markdown(info, elem_classes=["bs-legend"])
+                        else:
+                            gr.Markdown("Prompt default, or choose one discrete value.", elem_classes=["bs-legend"])
                         if s.get("note"):
                             gr.Markdown(s["note"], elem_classes=["bs-legend", "bs-note"])
-                        if s.get("who"):
-                            comps[("who", s["key"])] = _make(
-                                gr.Radio, list(K.WHO_CHOICES), value=s["who"], show_label=False,
-                                elem_id=eid(f"{s['key']}_who"), elem_classes=["bs-who"])
-                            _no_ui_config(comps[("who", s["key"])])
 
-                # body presets: fill the build sliders (not Pose, Arousal, skin tone, marks, grooming)
+                # Body presets fill their explicit data/presets.json scope. Pectorals and Foreskin remain
+                # included even though they are displayed in different tabs / control types.
                 preset_dd = preset_var = None
                 if PRESETS:
                     with gr.Row(elem_classes=["bs-row"]):
@@ -413,26 +477,137 @@ class LewdAnatomy(scripts.Script):
                     _no_ui_config(preset_dd, preset_var)
 
                 # sliders: one tab per body area
-                listed = {k for _, keys in TABS for k in keys}
-                tabs = [(title, list(keys)) for title, keys in TABS]
-                tabs[-1][1].extend(s["key"] for s in SLIDERS if s["key"] not in listed)
-                # Gradio 5+/6 hide tabs that do not fit behind a "..." menu; wrap shows all eight
+                listed = {k for _, sections in TABS for _, keys in sections for k in keys}
+                tabs = [(title, [(heading, list(keys)) for heading, keys in sections])
+                        for title, sections in TABS]
+                extras = [s["key"] for s in SLIDERS if s["key"] not in listed]
+                if extras:
+                    tabs[-1][1].append(("Other", extras))
+                tab_resets = []
+                pose_preset_dd = pose_preset_var = None
+                lighting_preset_dd = lighting_preset_var = None
+                # Gradio 5+/6 hide tabs that do not fit behind a "..." menu; wrap keeps them visible.
                 with _make(gr.Tabs, elem_id=eid("tabs"), elem_classes=["bs-tabs"], overflow_behavior="wrap"):
-                    for title, keys in tabs:
-                        with gr.Tab(title, elem_id=eid("tab_" + title.split()[0].lower())):
-                            for key in keys:
-                                add_slider(key)
+                    for title, sections in tabs:
+                        tab_slug = title.split()[0].lower()
+                        with gr.Tab(title, elem_id=eid("tab_" + tab_slug)):
+                            if tab_slug == "pose" and POSE_PRESETS:
+                                with gr.Row(elem_classes=["bs-row"]):
+                                    with cell(150, 2):
+                                        pose_preset_dd = gr.Dropdown(
+                                            [NO_PRESET] + list(POSE_PRESETS), value=NO_PRESET,
+                                            label="Pose preset", elem_id=eid("pose_preset"))
+                                    with cell(150, 2):
+                                        pose_preset_var = gr.Dropdown(
+                                            [], value=None, label="Variant",
+                                            elem_id=eid("pose_preset_variant"))
+                                _no_ui_config(pose_preset_dd, pose_preset_var)
+                            if tab_slug == "lighting" and LIGHTING_PRESETS:
+                                with gr.Row(elem_classes=["bs-row"]):
+                                    with cell(150, 2):
+                                        lighting_preset_dd = gr.Dropdown(
+                                            [NO_PRESET] + list(LIGHTING_PRESETS), value=NO_PRESET,
+                                            label="Lighting preset", elem_id=eid("lighting_preset"))
+                                    with cell(150, 2):
+                                        lighting_preset_var = gr.Dropdown(
+                                            [], value=None, label="Variant",
+                                            elem_id=eid("lighting_preset_variant"))
+                                _no_ui_config(lighting_preset_dd, lighting_preset_var)
+                            with gr.Row(elem_classes=["bs-row"]):
+                                reset_tab = _make(gr.Button, f"Reset {title}",
+                                                  elem_id=eid(f"reset_tab_{tab_slug}"),
+                                                  elem_classes=["lewdanatomy-reset-all"], size="sm")
+                            tab_keys = []
+                            for heading, keys in sections:
+                                if heading:
+                                    gr.HTML(f'<div class="bs-section-title">{html.escape(heading)}</div>')
+                                for key in keys:
+                                    add_slider(key)
+                                    tab_keys.append(key)
+                            tab_sliders = [comps[("slider", k)] for k in tab_keys if ("slider", k) in comps]
+                            if tab_sliders:
+                                tab_defaults = [_ui_default(k) for k in tab_keys if ("slider", k) in comps]
+                                tab_resets.append((reset_tab, tab_sliders, tab_defaults))
+                            who_keys = [k for k in tab_keys if BY_KEY.get(k, {}).get("who")]
+                            if who_keys:
+                                with gr.Accordion("Who filters · per slider", open=False,
+                                                  elem_classes=["bs-who-overrides"]):
+                                    gr.Markdown("Defaults follow each slider. Change a target here only when you need an exception.")
+                                    for key in who_keys:
+                                        slider_info = BY_KEY[key]
+                                        comps[("who", key)] = _make(
+                                            gr.Radio, list(K.WHO_CHOICES), value=slider_info["who"],
+                                            label=slider_info["label"], show_label=True,
+                                            elem_id=eid(f"{key}_who"), elem_classes=["bs-who"])
+                                        _no_ui_config(comps[("who", key)])
 
                 status_md = gr.Markdown(status("", False), elem_id=eid("status"), elem_classes=["bs-status"])
 
         ordered = [comps[k] for k in LAYOUT]
-        for reset, slider in resets:
-            reset.click(fn=lambda: 0, inputs=[], outputs=[slider], show_progress=False)
-        reset_all.click(fn=lambda: [0] * len(all_sliders), inputs=[], outputs=all_sliders, show_progress=False)
+        for reset, slider, default_value in resets:
+            reset.click(fn=lambda value=default_value: value, inputs=[], outputs=[slider], show_progress=False)
+        for reset_tab, tab_sliders, tab_defaults in tab_resets:
+            reset_tab.click(fn=lambda values=tuple(tab_defaults): list(values), inputs=[], outputs=tab_sliders,
+                            show_progress=False)
+        reset_all.click(fn=lambda values=tuple(all_slider_defaults): list(values), inputs=[],
+                        outputs=all_sliders, show_progress=False)
+        if pose_preset_dd is not None:
+            pose_targets = [comps[("slider", k)] for k in POSE_PRESET_SCOPE if ("slider", k) in comps]
+
+            def apply_pose(name, variant, profile):
+                prof = _panel_profile(profile)
+                values = preset_values(name, variant, prof, POSE_PRESETS, POSE_PRESET_SCOPE)
+                if values is None:
+                    return [gr.update() for _ in pose_targets]
+                return _ui_values(POSE_PRESET_SCOPE, values)
+
+            def pick_pose_preset(name, profile):
+                p = POSE_PRESETS.get(name)
+                if not p:
+                    return [gr.update(choices=[], value=None)] + [gr.update() for _ in pose_targets]
+                names = [v["name"] for v in p["variants"]]
+                return [gr.update(choices=names, value=names[0])] + apply_pose(name, names[0], profile)
+
+            profile_dd = comps[("top", "profile")]
+            pose_preset_dd.change(pick_pose_preset, inputs=[pose_preset_dd, profile_dd],
+                                  outputs=[pose_preset_var] + pose_targets, show_progress=False)
+            pose_preset_var.change(apply_pose, inputs=[pose_preset_dd, pose_preset_var, profile_dd],
+                                   outputs=pose_targets, show_progress=False)
+            profile_dd.change(apply_pose, inputs=[pose_preset_dd, pose_preset_var, profile_dd],
+                              outputs=pose_targets, show_progress=False)
+        if lighting_preset_dd is not None:
+            lighting_targets = [comps[("slider", k)] for k in LIGHTING_PRESET_SCOPE if ("slider", k) in comps]
+            def apply_lighting(name, variant, profile):
+                prof = _panel_profile(profile)
+                values = preset_values(name, variant, prof, LIGHTING_PRESETS, LIGHTING_PRESET_SCOPE)
+                if values is None:
+                    return [gr.update() for _ in lighting_targets]
+                # Lighting domains are fused into one subject and one environment description.
+                # Do not silently raise Max concepts: keep compute cost under the user's control.
+                return _ui_values(LIGHTING_PRESET_SCOPE, values)
+
+            def pick_lighting_preset(name, profile):
+                p = LIGHTING_PRESETS.get(name)
+                if not p:
+                    return [gr.update(choices=[], value=None)] + [gr.update() for _ in lighting_targets]
+                names = [v["name"] for v in p["variants"]]
+                return [gr.update(choices=names, value=names[0])] + apply_lighting(name, names[0], profile)
+
+            profile_dd = comps[("top", "profile")]
+            lighting_preset_dd.change(pick_lighting_preset,
+                                      inputs=[lighting_preset_dd, profile_dd],
+                                      outputs=[lighting_preset_var] + lighting_targets,
+                                      show_progress=False)
+            lighting_preset_var.change(apply_lighting,
+                                       inputs=[lighting_preset_dd, lighting_preset_var, profile_dd],
+                                       outputs=lighting_targets, show_progress=False)
+            profile_dd.change(apply_lighting,
+                              inputs=[lighting_preset_dd, lighting_preset_var, profile_dd],
+                              outputs=lighting_targets, show_progress=False)
         if preset_dd is not None:
             targets = [comps[("slider", k)] for k in PRESET_SCOPE if ("slider", k) in comps]
 
-            tuned = [comps[("top", k)] for k in ("attn_area", "max_concepts", "rescale")]
+            tuned = [comps[("top", k)] for k in ("attn_area", "rescale")]
             prompt_box = PROMPTS.get(f"{tab}_prompt")
             cfg_box = PROMPTS.get(f"{tab}_cfg_scale")
             extra_in = [c if c is not None else gr.State(None) for c in (prompt_box, cfg_box)]
@@ -442,8 +617,8 @@ class LewdAnatomy(scripts.Script):
                 values = preset_values(name, variant, prof)
                 if values is None:
                     return [gr.update() for _ in targets + tuned]
-                area, max_c, rescale = preset_settings(values, prof, prompt, cfg)
-                return values + [area, max_c, gr.update() if rescale is None else rescale]
+                area, rescale = preset_settings(values, prof, prompt, cfg)
+                return _ui_values(PRESET_SCOPE, values) + [area, gr.update() if rescale is None else rescale]
 
             def pick_preset(name, profile, prompt, cfg):
                 p = PRESETS.get(name)
@@ -459,6 +634,8 @@ class LewdAnatomy(scripts.Script):
             preset_dd.change(pick_preset, inputs=[preset_dd, profile_dd] + extra_in,
                              outputs=[preset_var] + targets + tuned, show_progress=False)
             preset_var.change(pick_variant, inputs=[preset_dd, preset_var, profile_dd] + extra_in,
+                              outputs=targets + tuned, show_progress=False)
+            profile_dd.change(pick_variant, inputs=[preset_dd, preset_var, profile_dd] + extra_in,
                               outputs=targets + tuned, show_progress=False)
 
         prompt = PROMPTS.get(f"{tab}_prompt")
@@ -480,7 +657,7 @@ class LewdAnatomy(scripts.Script):
                 if kind == "top":
                     return s[key]
                 if kind == "slider":
-                    return s["sliders"].get(key, 0)
+                    return _ui_value(key, s["sliders"].get(key, 0))
                 return s["who"].get(key, BY_KEY[key].get("who"))
             return read
 
@@ -499,9 +676,9 @@ class LewdAnatomy(scripts.Script):
         if hr and not s["hires"]:
             s = {**s, "sliders": {}}      # "Apply in Hires fix" is about the sliders only
         elif hr:
-            # the composition is set by the first pass: no Pose sliders in the hires pass
+            # the composition is set by the first pass: no Pose-phase sliders in the hires pass
             s = {**s, "sliders": {k: v for k, v in (s["sliders"] or {}).items()
-                                  if (BY_KEY.get(k) or {}).get("scope") != "global"}}
+                                  if (BY_KEY.get(k) or {}).get("phase") != "pose"}}
         tiler = tiled_script(p)
         if tiler:
             # SD upscale / Ultimate SD upscale run img2img on every tile with these
@@ -580,8 +757,10 @@ def _setter(key):
 
 
 def _choices(key):
-    names = K.step_names(BY_KEY[key])
-    return lambda: [names[v] for v in (-2, -1) if v in names] + ["off", names[1], names[2]]
+    s = BY_KEY[key]
+    lo, hi = K.slider_range(s)
+    names = K.step_names(s)
+    return lambda: [names[v] for v in range(lo, 0)] + ["off"] + [names[v] for v in range(1, hi + 1)]
 
 
 def _register_xyz():

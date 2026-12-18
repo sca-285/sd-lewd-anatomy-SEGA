@@ -77,23 +77,23 @@ class Engine:
         self.end = float(settings.get("end", K.DEFAULTS["end"]))
         self.per_call = max(1, int(settings.get("per_call", K.DEFAULTS["per_call"]) or 1))
         self.auto_batch = bool(settings.get("auto_batch", K.DEFAULTS["auto_batch"]))
-        self.rotate = K.effective_rotate(settings, n)
+        self.rotate = K.effective_rotate(settings, K.peak_active(plan.concepts, settings, table))
         self.baseline = K.baseline(settings)
         # Concept mask: each edit only where its own concept words attend (LEDITS++)
         self.mask_on = bool(settings.get("attn_mask", K.DEFAULTS["attn_mask"]))
         self.mask_area = float(settings.get("attn_area", K.DEFAULTS["attn_area"]))
         self.mask_areas = K.mask_areas(plan.concepts, table, self.mask_area)
-        self.whole = K.global_scope(plan.concepts, table)    # Pose tab: no mask, no face protection
-        self.keepface = K.keep_face(plan.concepts, table, settings)   # ... except Pose energy and Camera height under Protect face
+        self.whole = K.global_scope(plan.concepts, table)    # Whole-frame composition edits bypass concept masks
+        self.keepface = K.keep_face(plan.concepts, table, settings)   # Protect face applies to marked Pose controls
         self.face_policy = K.face_policy(plan.concepts, table, settings)   # full / features / none
         self.face_core = None            # eyes, eyebrows, nose and lips: the core of the face mask
         # where several sliders edit the same pixels, their sum is capped there (overlap budget)
         self.owners = [c.slider for c in plan.concepts]
-        self.overlap_budget = float((table or {}).get("overlap_budget", 1.5) or 0)
+        self.overlap_budget = float((table or {}).get("overlap_budget", 3.0) or 0)
         self.overlap_warn = float((table or {}).get("overlap_warn", 0.01))     # share of the image
         self.overlap_warned = False
         # absolute cap: the summed edit never past edit_cap x the prompt's own CFG push (per pixel)
-        self.edit_cap = float((table or {}).get("edit_cap", 1.0) or 0) if not settings.get("_no_edit_cap") else 0.0
+        self.edit_cap = float((table or {}).get("edit_cap", 1.75) or 0) if not settings.get("_no_edit_cap") else 0.0
         self.cap_warned = False
         self.attn = [None] * n           # last attention map of each concept, [B, H, W]
         self.blocks = None

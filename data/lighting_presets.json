@@ -1,0 +1,253 @@
+{
+  "_comment": [
+    "15 curated lighting starting points across five lighting families. Subject and environment controls are fused into separate domain descriptions, so a preset steers two coordinated lighting layers rather than nine independent model predictions. Lighting remains semantic conditioning, not physical relighting."
+  ],
+  "scope": [
+    "lighting-direction",
+    "lighting-softness",
+    "shadow-depth",
+    "rim-light",
+    "subject-light-temperature",
+    "ambient-illumination",
+    "environment-contrast",
+    "color-temperature",
+    "background-shadow"
+  ],
+  "presets": [
+    {
+      "name": "Natural soft",
+      "variants": [
+        {
+          "name": "Soft neutral portrait",
+          "sliders": {
+            "lighting-direction": -1,
+            "lighting-softness": -2,
+            "shadow-depth": -1,
+            "rim-light": 0,
+            "subject-light-temperature": 0,
+            "ambient-illumination": 1,
+            "environment-contrast": 0,
+            "color-temperature": 0,
+            "background-shadow": -2
+          }
+        },
+        {
+          "name": "Warm diffused portrait",
+          "sliders": {
+            "lighting-direction": -1,
+            "lighting-softness": -2,
+            "shadow-depth": -1,
+            "rim-light": 0,
+            "subject-light-temperature": -1,
+            "ambient-illumination": 0,
+            "environment-contrast": 0,
+            "color-temperature": -1,
+            "background-shadow": 0
+          }
+        },
+        {
+          "name": "Open-shade daylight",
+          "sliders": {
+            "lighting-direction": -2,
+            "lighting-softness": -2,
+            "shadow-depth": -2,
+            "rim-light": 0,
+            "subject-light-temperature": 0,
+            "ambient-illumination": 2,
+            "environment-contrast": -2,
+            "color-temperature": 0,
+            "background-shadow": -2
+          }
+        }
+      ]
+    },
+    {
+      "name": "Dramatic chiaroscuro",
+      "variants": [
+        {
+          "name": "Controlled side chiaroscuro",
+          "sliders": {
+            "lighting-direction": 1,
+            "lighting-softness": 1,
+            "shadow-depth": 2,
+            "rim-light": 0,
+            "subject-light-temperature": 0,
+            "ambient-illumination": -1,
+            "environment-contrast": 1,
+            "color-temperature": 0,
+            "background-shadow": 0
+          }
+        },
+        {
+          "name": "Deep low-key separation",
+          "sliders": {
+            "lighting-direction": 1,
+            "lighting-softness": 0,
+            "shadow-depth": 2,
+            "rim-light": 2,
+            "subject-light-temperature": 0,
+            "ambient-illumination": -2,
+            "environment-contrast": 2,
+            "color-temperature": 0,
+            "background-shadow": 0
+          }
+        },
+        {
+          "name": "Split-light profile",
+          "sliders": {
+            "lighting-direction": 1,
+            "lighting-softness": 2,
+            "shadow-depth": 2,
+            "rim-light": 1,
+            "subject-light-temperature": 0,
+            "ambient-illumination": -2,
+            "environment-contrast": 2,
+            "color-temperature": 0,
+            "background-shadow": 1
+          }
+        }
+      ]
+    },
+    {
+      "name": "Studio separation",
+      "variants": [
+        {
+          "name": "Soft studio fill",
+          "sliders": {
+            "lighting-direction": -1,
+            "lighting-softness": -2,
+            "shadow-depth": -1,
+            "rim-light": 1,
+            "subject-light-temperature": 0,
+            "ambient-illumination": 1,
+            "environment-contrast": 0,
+            "color-temperature": 0,
+            "background-shadow": 0
+          }
+        },
+        {
+          "name": "Crisp studio rim",
+          "sliders": {
+            "lighting-direction": -1,
+            "lighting-softness": 1,
+            "shadow-depth": 0,
+            "rim-light": 3,
+            "subject-light-temperature": 0,
+            "ambient-illumination": 0,
+            "environment-contrast": 1,
+            "color-temperature": 0,
+            "background-shadow": 1
+          }
+        },
+        {
+          "name": "Three-quarter studio key",
+          "sliders": {
+            "lighting-direction": -1,
+            "lighting-softness": -1,
+            "shadow-depth": 1,
+            "rim-light": 2,
+            "subject-light-temperature": 0,
+            "ambient-illumination": 1,
+            "environment-contrast": 1,
+            "color-temperature": 0,
+            "background-shadow": 0
+          }
+        }
+      ]
+    },
+    {
+      "name": "Warm low-key",
+      "variants": [
+        {
+          "name": "Warm intimate low-key",
+          "sliders": {
+            "lighting-direction": 1,
+            "lighting-softness": 0,
+            "shadow-depth": 1,
+            "rim-light": 0,
+            "subject-light-temperature": -1,
+            "ambient-illumination": -1,
+            "environment-contrast": 0,
+            "color-temperature": -1,
+            "background-shadow": 0
+          }
+        },
+        {
+          "name": "Amber chiaroscuro",
+          "sliders": {
+            "lighting-direction": 2,
+            "lighting-softness": 1,
+            "shadow-depth": 2,
+            "rim-light": 0,
+            "subject-light-temperature": -1,
+            "ambient-illumination": 0,
+            "environment-contrast": 0,
+            "color-temperature": -1,
+            "background-shadow": 0
+          }
+        },
+        {
+          "name": "Amber rim-lit low-key",
+          "sliders": {
+            "lighting-direction": 2,
+            "lighting-softness": 1,
+            "shadow-depth": 2,
+            "rim-light": 2,
+            "subject-light-temperature": 0,
+            "ambient-illumination": -2,
+            "environment-contrast": 1,
+            "color-temperature": -1,
+            "background-shadow": 1
+          }
+        }
+      ]
+    },
+    {
+      "name": "Cool cinematic",
+      "variants": [
+        {
+          "name": "Cool backlit subject",
+          "sliders": {
+            "lighting-direction": 2,
+            "lighting-softness": 0,
+            "shadow-depth": 0,
+            "rim-light": 2,
+            "subject-light-temperature": 1,
+            "ambient-illumination": -1,
+            "environment-contrast": 0,
+            "color-temperature": 1,
+            "background-shadow": 0
+          }
+        },
+        {
+          "name": "Cool atmospheric contrast",
+          "sliders": {
+            "lighting-direction": 3,
+            "lighting-softness": 0,
+            "shadow-depth": 1,
+            "rim-light": 3,
+            "subject-light-temperature": 0,
+            "ambient-illumination": 0,
+            "environment-contrast": 2,
+            "color-temperature": 1,
+            "background-shadow": 0
+          }
+        },
+        {
+          "name": "Cool moonlit backlight",
+          "sliders": {
+            "lighting-direction": 2,
+            "lighting-softness": -1,
+            "shadow-depth": 0,
+            "rim-light": 3,
+            "subject-light-temperature": 1,
+            "ambient-illumination": -2,
+            "environment-contrast": 1,
+            "color-temperature": 1,
+            "background-shadow": 1
+          }
+        }
+      ]
+    }
+  ]
+}

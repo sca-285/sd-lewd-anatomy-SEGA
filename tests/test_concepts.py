@@ -34,9 +34,10 @@ def test_every_slider_is_five_steps():
     for s in T["sliders"]:
         if K.one_sided(s):
             continue
-        assert K.slider_range(s) == (-2, 2), s["key"]
+        lo, hi = K.slider_range(s)
+        assert lo < 0 < hi, s["key"]
         names = K.step_names(s)
-        assert sorted(names) == [-2, -1, 1, 2]
+        assert sorted(names) == [v for v in range(lo, hi + 1) if v != 0], s["key"]
         for v, n in names.items():
             assert K.level_name(s, v) == n and K.level_value(s, n) == v
         assert K.level_name(s, 0) is None
@@ -268,7 +269,7 @@ def test_new_sliders():
             for v in (-2, -1, 1, 2):
                 p = K.plan({**settings(), "sliders": {key: v}}, T, profile, "1girl, nude")
                 assert [c for c in p.concepts if c.scale > 0], (key, profile, v)
-    assert all(s.get("phase") in ("shape", "detail", "fix", "pose") for s in T["sliders"])
+    assert all(s.get("phase") in ("shape", "detail", "fix", "pose", "lighting") for s in T["sliders"])
 
 
 def test_rotate_and_staggered_cost():
@@ -311,7 +312,7 @@ def test_concept_mask_infotext():
 
 def test_weight_and_the_newest_sliders():
     w = BY["body-fat"]
-    assert w["label"] == "Weight" and K.step_names(w) == {-2: "skinny", -1: "slim", 1: "chubby", 2: "heavy"}
+    assert w["label"] == "Body build" and K.step_names(w) == {-2: "skinny", -1: "slim", 1: "chubby", 2: "heavy"}
     # infotexts from the Body fat version still paste back
     assert [K.level_value(w, n) for n in ("lean", "slim", "curvy", "plump")] == [-2, -1, 1, 2]
     assert K.from_infotext("body-fat=curvy", T)["sliders"]["body-fat"] == 1
@@ -452,29 +453,35 @@ def test_small_parts_are_late_and_tight():
 def test_pose_tab():
     for key in ("pose-energy", "camera-height", "head-turn"):
         s = BY[key]
-        assert s["phase"] == "pose" and s["scope"] == "global" and K.slider_range(s) == (-2, 2), key
+        assert s["phase"] == "pose" and K.slider_range(s) == (-2, 2), key
+        expected_global = key != "pose-energy"
+        assert (s.get("scope") == "global") is expected_global, key
         for profile in ("realistic", "anime", "stylized"):
             for v in (-2, -1, 1, 2):
                 p = K.plan({**settings(), "sliders": {key: v}, "max_concepts": 0}, T, profile, "1girl, nude")
                 assert [c for c in p.concepts if c.scale > 0], (key, profile, v)
-                assert all(K.global_scope(p.concepts, T))
+                assert all(K.global_scope(p.concepts, T)) is expected_global
                 # the first steps of the schedule, whatever Range start says
                 for lo, hi in K.windows(p.concepts, {**K.DEFAULTS, "start": 0.3, "end": 0.8}, T):
                     assert (lo, hi) == (0.0, 0.35)
-    # + pushes away from the stock pose (contrastive, measured from the toward concept)
+    # Composition controls are direct choices: no extra counter-push against a second pose.
     p = K.plan({**settings(), "sliders": {"pose-energy": 2}, "max_concepts": 0}, T, "realistic", "1girl, nude")
-    away = [c for c in p.concepts if c.role == "opposite"]
-    assert away and "arms at sides" in away[0].text and away[0].ref is not None
+    assert len(p.concepts) == 1 and p.concepts[0].role == "toward" and p.concepts[0].ref is None
     # body sliders stay local
     b = K.plan({**settings(breasts=1), "who": {"breasts": "Everyone"}}, T, "realistic", "1girl, nude")
     assert not any(K.global_scope(b.concepts, T))
 
 
 def test_protect_face_covers_pose_energy_and_camera():
-    p = K.plan({**settings(), "sliders": {"pose-energy": 1, "camera-height": 1, "head-turn": 1},
+    p = K.plan({**settings(), "sliders": {"pose-energy": 1, "pose-style": 2,
+                                                   "posture": 2, "camera-shot": 3,
+                                                   "camera-height": 1, "camera-angle": 1,
+                                                   "head-turn": 1},
                 "max_concepts": 0}, T, "realistic", "1girl")
     keep = dict(zip([c.slider for c in p.concepts], K.keep_face(p.concepts, T, {})))
-    assert keep["pose-energy"] and keep["camera-height"] and not keep["head-turn"]
+    assert keep["fuse:pose-mechanics@pose"]
+    assert keep["fuse:pose-frame@pose"]
+    assert not keep["fuse:pose-view@pose"]
     assert not any(K.keep_face(p.concepts, T, {"protect_face": False}))
     # an earlier pose_face key pastes without error and changes nothing
     assert "pose_face" not in K.from_infotext("breasts=full, pose_face=off", T)
@@ -527,7 +534,7 @@ def test_skin_realism_and_fluids():
     for key in ("penis-wetness", "anus-wetness"):
         assert BY[key]["phase"] == "detail" and float(BY[key]["area"]) <= 0.3, key
     # cum lands anywhere, face and hair included: a wide mask, only the face core kept
-    assert BY["cum"]["face"] == "features" and float(BY["cum"]["area"]) >= 0.5
+    assert BY["cum"]["face"] == "features" and 0.35 <= float(BY["cum"]["area"]) <= 0.45
     # the crotch pile-up: every one of these is its own owner, so the per-pixel overlap budget
     # caps their sum where they meet
     many = {**settings(penis=2, penis_veins=2, penis_wetness=2, cum=2, erection=2, testicles=2, scrotum=1),
@@ -537,7 +544,40 @@ def test_skin_realism_and_fluids():
     # fused within a phase: penis + erection (shape), veins + wetness (detail); testicles (shape)
     # and scrotum (detail) stay apart; cum alone
     assert {c.slider for c in p.concepts} == {"fuse:penis@shape", "fuse:penis@detail", "testicles", "scrotum", "cum"}
-    assert float(T["overlap_budget"]) <= 1.5
+    assert float(T["overlap_budget"]) >= 3.0
+    assert float(T["edit_cap"]) >= 1.75
+
+
+def test_realistic_fluid_concepts_are_restrained_and_profile_specific():
+    # The display label changes, but the internal key remains stable for old infotext.
+    assert BY["anus-wetness"]["label"] == "Anal lubrication"
+    assert BY["anus-wetness"]["key"] == "anus-wetness"
+    assert K.from_infotext("anus-wetness=dripping", T)["sliders"]["anus-wetness"] == 2
+    assert BY["cum"]["face"] == "features"
+    assert float(BY["cum"]["area"]) == 0.4
+
+    # Anime's tag vocabulary remains untouched; Stylized inherits the revised Realistic profile.
+    assert BY["vulva-wetness"]["concepts"]["anime"]["wet"] == "pussy juice"
+    assert BY["penis-wetness"]["concepts"]["anime"]["wet"] == "precum"
+    assert BY["anus-wetness"]["concepts"]["anime"]["wet"] == "lube"
+    assert K.profile_concepts(T, BY["cum"], "stylized") is BY["cum"]["concepts"]["realistic"]
+
+    # The positive Realistic steps avoid defaulting to exaggerated full-surface gloss and drips.
+    positive = []
+    for key in ("vulva-wetness", "penis-wetness", "anus-wetness", "cum", "sweat"):
+        entries = BY[key]["concepts"]["realistic"]
+        for level in BY[key].get("levels", []):
+            raw = entries[level]
+            for e in K.entries(raw):
+                positive.append(e["text"].lower())
+    joined = " | ".join(positive)
+    for phrase in ("dripping wet", "glistening wet", "thick ropes of semen on body", "dripping cum",
+                   "wet glistening penis shaft", "glistening with lube", "drenched in sweat, dripping sweat"):
+        assert phrase not in joined, phrase
+    assert "thin translucent surface film" in joined
+    assert "small irregular droplets" in joined
+    assert "around the anal opening" in joined
+    assert "short gravity-aligned sweat trails" in joined
 
 
 def test_warnings():
@@ -556,7 +596,9 @@ def test_warnings():
     assert not any("on chest" in n for n in notes)          # two fused descriptions, not four edits
     torso = {**settings(belly=1, abs=1, v_line=1, skin_tone=1, skin_realism=1, flush=1, sweat=1),
              "who": {k: "Everyone" for k in ("belly", "abs", "v-line", "skin-tone", "flush", "sweat")}}
-    assert any("4 on skin" in n for n in K.plan(torso, T, "realistic", "1girl").notes)
+    # Slider count alone must not claim that pixels were capped; the engine reports measured overlap.
+    torso_notes = K.plan(torso, T, "realistic", "1girl").notes
+    assert not any("capped where they overlap" in n or "on skin" in n for n in torso_notes)
 
 
 def test_skin_tone_and_nipple_melanin():
@@ -584,9 +626,10 @@ def test_parts_are_fused_into_one_description():
     assert sliders == {"fuse:breasts@shape", "fuse:nipples@detail"}, sliders
     nip = [c for c in p.concepts if c.slider == "fuse:nipples@detail" and c.role == "toward"][0]
     assert "large areolae" in nip.text and "erect" in nip.text and "brown" in nip.text
-    # strength of the strongest member, not the sum
+    # The strongest member sets strength, plus a small bounded bonus for complementary controls.
     single = K.plan({**settings(nipple_state=2), "who": {"nipple-state": "Everyone"}}, T, "realistic", "1girl")
-    assert abs(nip.scale - max(c.scale for c in single.concepts if c.role == "toward")) < 1e-9
+    strongest = max(c.scale for c in single.concepts if c.role == "toward")
+    assert abs(nip.scale - strongest * 1.16) < 1e-9
     # its contrastive pushes are measured from the fused description
     for c in p.concepts:
         if c.slider == "fuse:nipples@detail" and c.role in ("opposite", "cap"):
@@ -623,8 +666,12 @@ def test_layer_order():
     assert w["waist"][0] >= 0.35 * float(T["phases"]["shape_after_pose"]) - 1e-9
     # every body slider has a region, so the staging can see it
     for s in T["sliders"]:
-        if s.get("scope") != "global" and s["key"] not in ("anatomy-fix",):
+        if (s.get("scope") != "global" and s["key"] not in ("anatomy-fix", "pose-energy", "pose-style")
+                and s.get("phase") != "lighting"):
             assert s.get("region") or "*" in (s.get("wait_for") or []), s["key"]   # cum: anywhere
+    # Pose energy/style are localized by body-part attention masks instead of a broad region.
+    for key in ("pose-energy", "pose-style"):
+        assert BY[key].get("mask_words") and 0.5 <= float(BY[key]["area"]) <= 0.6, key
 
 
 def test_no_surface_words_in_small_part_masks():
@@ -679,22 +726,36 @@ def test_mask_audit_every_slider_every_step():
 
 
 def test_tabs_follow_the_run_order():
-    """Tabs left to right and sliders top to bottom in the order the layers run: pose, shape,
-    fix, detail. Every slider in exactly one tab."""
+    """Tabs are grouped by purpose, but sliders still follow the phase order: pose, lighting,
+    shape, fix, detail. Every slider appears exactly once."""
+    import ast
     import pathlib
     src = (pathlib.Path(__file__).resolve().parent.parent / "scripts" / "lewd_anatomy.py").read_text(encoding="utf-8")
-    start = src.index("TABS = (")
-    ns = {}
-    exec(src[start:src.index("\n)\n", start) + 3], ns)
-    rank = {"pose": 0, "shape": 1, "fix": 2, "detail": 3}
-    listed = [k for _, keys in ns["TABS"] for k in keys]
+    tree = ast.parse(src)
+    node = next(n for n in tree.body if isinstance(n, ast.Assign)
+                and any(isinstance(t, ast.Name) and t.id == "TABS" for t in n.targets))
+    tabs = ast.literal_eval(node.value)
+    rank = {"pose": 0, "lighting": 1, "shape": 2, "fix": 3, "detail": 4}
+    listed = [k for _, sections in tabs for _, keys in sections for k in keys]
     assert sorted(listed) == sorted(s["key"] for s in T["sliders"]), "every slider in one tab"
     firsts = []
-    for title, keys in ns["TABS"]:
+    for title, sections in tabs:
+        keys = [k for _, group in sections for k in group]
         phases = [rank[BY[k]["phase"]] for k in keys]
         assert phases == sorted(phases), (title, phases)
         firsts.append(phases[0])
-    assert firsts == sorted(firsts) and ns["TABS"][0][0].endswith("Pose")
+    assert firsts == sorted(firsts) and tabs[0][0].endswith("Pose")
+    assert "lighting-direction" in [k for h, group in tabs[1][1] for k in group]
+    assert "pectorals" in [k for h, group in tabs[3][1] for k in group]
+    assert "nipple-color" in [k for h, group in tabs[6][1] for k in group]
+    assert "camera-roll" in [k for h, group in tabs[0][1] for k in group]
+    visible = listed
+    import json
+    root = pathlib.Path(__file__).resolve().parent.parent
+    body_scope = json.loads((root / "data" / "presets.json").read_text(encoding="utf-8"))["scope"]
+    pose_scope = json.loads((root / "data" / "pose_presets.json").read_text(encoding="utf-8"))["scope"]
+    assert body_scope == [k for k in visible if k in set(body_scope)]
+    assert pose_scope == [k for k in visible if k in set(pose_scope)]
 
 
 def test_skin_marks():
@@ -754,7 +815,8 @@ def test_infotext_round_trip():
              max_concepts=4)
     text = K.to_infotext(s, T, "anime")
     assert text.startswith("profile=anime, strength=1.25, breasts=full(w), ")
-    assert "v-line=sharp" in text and "masc-fem=stark" in text and "range=0.10-0.60" in text
+    assert "v-line=sharp" in text and "masc-fem=very masculine" in text and "range=0.10-0.60" in text
+    assert K.from_infotext("masc-fem=stark", T)["sliders"]["masc-fem"] == -2
     back = K.from_infotext(text, T)
     for k in ("profile", "strength", "locality", "start", "end", "allow", "hires", "max_concepts"):
         assert back[k] == s[k], (k, back[k], s[k])
@@ -920,7 +982,10 @@ def test_minus_side_only_takes_away():
 
 def test_pose_style_and_energy():
     s = BY["pose-style"]
-    assert s["phase"] == "pose" and s["scope"] == "global" and s["keep_face"] and K.slider_range(s) == (-2, 2)
+    assert s["phase"] == "pose" and s.get("scope") != "global" and s["keep_face"] and K.slider_range(s) == (-2, 2)
+    assert s["mask_words"] and float(s["area"]) <= 0.6
+    energy = BY["pose-energy"]
+    assert energy.get("scope") != "global" and energy["mask_words"] and float(energy["area"]) <= 0.6
     for profile in ("realistic", "anime", "stylized"):
         for v in (-2, -1, 1, 2):
             p = K.plan({**settings(), "sliders": {"pose-style": v}, "max_concepts": 0}, T, profile, "1girl")
@@ -928,11 +993,43 @@ def test_pose_style_and_energy():
     # Pose energy never names a standing pose: a sitting prompt stays sitting
     for table in BY["pose-energy"]["concepts"].values():
         for e in table.values():
-            t = e if isinstance(e, str) else e["text"]
-            assert "standing" not in t and "contrapposto" not in t, t
+            texts = [e] if isinstance(e, str) else (e.get("variants") or [e["text"]])
+            for t in texts:
+                assert "standing" not in t and "contrapposto" not in t, t
     p = K.plan({**settings(), "sliders": {"pose-energy": -1, "pose-style": 1}}, T, "anime", "1girl")
-    assert any("clash" in n for n in p.notes)
+    assert not any("clash" in n for n in p.notes)
+    fused = next(c for c in p.concepts if c.slider == "fuse:pose-mechanics@pose")
+    assert "torso" in fused.text and len(fused.variants or ()) > 1
 
+
+
+def test_pose_concepts_use_restrained_body_mechanics():
+    """Pose guidance should describe body position, not imply a new costume, prop or character style."""
+    forbidden = re.compile(r"\b(tattoo|badge|insignia|uniform|jewelry|ornament|fighting|formal|cinematic|theatrical|seductive|alluring|smirk|grin|parted lips|wall|surface|cowboy|establishing|environment)\b", re.I)
+    for key in ("pose-energy", "pose-style"):
+        for profile, table in BY[key]["concepts"].items():
+            for raw in (table.values() if not BY[key].get("by_scene") else
+                        (entry for scene in table.values() for entry in scene.values())):
+                for e in K.entries(raw):
+                    assert e["scale"] <= 0.8, (key, profile, e)
+                    for text in [e["text"], *(e.get("variants") or ())]:
+                        assert not forbidden.search(text), (key, profile, text)
+    # Camera framing should not invoke a cowboy / establishing-scene association.
+    shot = BY["camera-shot"]
+    assert K.step_names(shot)[1] == "mid-thigh"
+    assert K.level_value(shot, "cowboy") == 1
+    assert not any("cowboy" in e["text"].lower() for raw in shot["concepts"].values() for e in K.entries(raw))
+    for table in BY["posture"]["concepts"].values():
+        assert not any("wall" in e["text"].lower() or "surface" in e["text"].lower()
+                       for raw in table.values() for e in K.entries(raw))
+    assert K.level_value(BY["masc-fem"], "strong") == 2
+    assert K.level_value(BY["birthmarks"], "large") == 2
+    assert K.level_value(BY["cellulite"], "visible") == 2
+    assert K.level_name(BY["cellulite"], -1) == "slight"
+    assert K.level_name(BY["cellulite"], 1) == "noticeable"
+    assert K.level_name(BY["masc-fem"], -2) == "very masculine"
+    assert K.step_names(BY["birthmarks"])[2] == "many"
+    assert K.step_names(BY["cellulite"])[2] == "pronounced"
 
 def test_pose_style_by_scene_and_seed():
     s = BY["pose-style"]
@@ -942,7 +1039,11 @@ def test_pose_style_by_scene_and_seed():
     a = K.plan({**settings(), "sliders": {"pose-style": 2}, "max_concepts": 0}, T, "anime", "solo")
     tw, tm = (next(c for c in p.concepts if c.role == "toward") for p in (w, m))
     assert tw.variants and tm.variants and set(tw.variants).isdisjoint(tm.variants)      # her pose, his pose
-    assert not next(c for c in a.concepts if c.role == "toward").variants                  # no gender: one text
+    for level in ("powerful", "confident", "graceful", "sensual"):
+        female = set(s["concepts"]["anime"]["women"][level]["variants"])
+        male = set(s["concepts"]["anime"]["men"][level]["variants"])
+        assert female.isdisjoint(male), (level, female & male)
+    assert next(c for c in a.concepts if c.role == "toward").variants                   # no gender: neutral variants
     # each image's seed picks one variant; the same seed always the same
     picks = {K.variant(tw, seed) for seed in range(len(tw.variants))}
     assert picks == set(tw.variants) and K.variant(tw, 7) == K.variant(tw, 7 + len(tw.variants))
@@ -952,7 +1053,7 @@ def test_pose_style_by_scene_and_seed():
 
 
 def test_genitals_shape_and_detail():
-    assert BY["penis"]["label"] == "Penis size" and BY["vulva"]["label"] == "Labia"
+    assert BY["penis"]["label"] == "Penis size" and BY["vulva"]["label"] == "Labia prominence"
     g, pf, sc = BY["penis-girth"], BY["vulva-puffy"], BY["scrotum"]
     assert g["phase"] == "shape" and g["fuse"] == "penis" and pf["phase"] == "detail" and pf["fuse"] == "vulva"
     assert sc["phase"] == "detail" and sc["region"] == "testicles"
@@ -1017,9 +1118,11 @@ def test_body_presets():
     scope = set(data["scope"])
     assert scope <= set(BY)
     # never Pose, Arousal, skin tone, the marks or grooming: those are the prompt's or the user's
-    assert not scope & {"pose-energy", "pose-style", "camera-height", "head-turn", "erection", "vulva-wetness",
+    assert not scope & {"pose-energy", "pose-style", "camera-height", "camera-roll", "head-turn", "erection", "vulva-wetness",
                         "nipple-state", "penis-wetness", "anus-wetness", "cum", "skin-tone", "nipple-color",
                         "flush", "sweat", "anatomy-fix"}
+    # Reorganized controls remain represented in the body preset scope by stable internal keys.
+    assert {"pectorals", "foreskin"} <= scope and "nipple-color" not in scope
     age = re.compile(r"\b(loli|shota|child|kid|teen|young|youthful|petite|twink|minor|school|underage|girlish|boyish)\b", re.I)
     groups = {"women": 0, "men": 0}
     names = set()
@@ -1057,6 +1160,147 @@ def test_body_presets():
             assert profile in T["profiles"] and set(over) <= scope, p["name"]
 
 
+def test_pose_and_camera_sliders():
+    expected_ranges = {
+        "posture": (-2, 9),
+        "camera-shot": (-3, 4),
+        "camera-angle": (-3, 2),
+        "camera-roll": (0, 1),
+    }
+    for key, rng in expected_ranges.items():
+        s = BY[key]
+        assert s["phase"] == "pose" and s["scope"] == "global", key
+        assert bool(s.get("keep_face")) is (key != "camera-angle"), key
+        assert K.slider_range(s) == rng, (key, K.slider_range(s))
+        lo, hi = rng
+        for profile in ("realistic", "anime", "stylized"):
+            for v in range(lo, hi + 1):
+                if v == 0:
+                    continue
+                p = K.plan({**settings(), "sliders": {key: v}, "max_concepts": 0}, T, profile, "1girl, nude")
+                live = [c for c in p.concepts if c.scale > 0]
+                assert live, (key, profile, v)
+                assert all(K.global_scope(p.concepts, T))
+                assert all(K.keep_face(p.concepts, T, {})) is (key != "camera-angle")
+    # camera-shot infotext aliases & roundtrip
+    parsed = K.from_infotext("camera-shot=cowboy, posture=kneeling, camera-angle=dutch-angle", T)
+    assert parsed["sliders"]["camera-shot"] == 1
+    assert K.level_name(BY["camera-shot"], 1) == "mid-thigh"
+    assert parsed["sliders"]["posture"] == 2
+    assert parsed["sliders"]["camera-angle"] == 0
+    assert K.level_value(BY["posture"], "side lying") == 4
+    assert K.level_value(BY["posture"], "supine") == 5
+    assert K.level_value(BY["posture"], "prone") == 6
+    assert K.level_value(BY["posture"], "reclined") == 7
+    assert K.level_value(BY["posture"], "all fours") == 8
+    assert K.level_value(BY["posture"], "one knee") == 9
+    assert BY["posture"].get("direct") is True
+    assert BY["camera-angle"].get("direct") is True
+    assert parsed["sliders"]["camera-roll"] == 1
+    old_numeric = K.from_infotext("camera-angle=3", T)
+    assert old_numeric["sliders"]["camera-angle"] == 0 and old_numeric["sliders"]["camera-roll"] == 1
+    assert K.from_infotext("camera-angle=from-behind", T)["sliders"]["camera-angle"] == 2
+    assert K.from_infotext("camera-shot=wide", T)["sliders"]["camera-shot"] == 4
+    assert K.from_infotext("camera-shot=face", T)["sliders"]["camera-shot"] == -3
+    roundtrip = K.from_infotext(K.to_infotext({**settings(), "sliders": {"camera-roll": 1}}, T, "realistic"), T)
+    assert roundtrip["sliders"]["camera-roll"] == 1
+
+
+def test_pose_presets():
+    import json
+    import pathlib
+    data = json.loads((pathlib.Path(__file__).resolve().parent.parent / "data" / "pose_presets.json").read_text(encoding="utf-8"))
+    scope = set(data["scope"])
+    assert scope == {s["key"] for s in T["sliders"] if s.get("phase") == "pose"}
+    assert data["scope"] == [s["key"] for s in T["sliders"] if s.get("phase") == "pose"]
+    assert all(BY[k].get("phase") == "pose" for k in scope)
+    assert len(data["presets"]) == 7
+    assert sum(len(p["variants"]) for p in data["presets"]) == 30
+    group_names = [p["name"] for p in data["presets"]]
+    variant_names = [v["name"] for p in data["presets"] for v in p["variants"]]
+    assert len(group_names) == len(set(group_names))
+    assert len(variant_names) == len(set(variant_names))
+    assert {k for k, v in BY.items() if v.get("ui") == "dropdown"} >= {
+        "posture", "camera-shot", "camera-angle", "camera-roll", "foreskin"
+    }
+    assert K.level_value(BY["posture"], "Prompt default") == 0
+    assert K.level_value(BY["camera-roll"], "dutch-tilt") == 1
+    for p in data["presets"]:
+        assert p["variants"], p["name"]
+        for v in p["variants"]:
+            for key, value in v["sliders"].items():
+                lo, hi = K.slider_range(BY[key])
+                assert key in scope and lo <= value <= hi and value != 0, (p["name"], v["name"], key, value)
+            for profile in ("realistic", "anime", "stylized"):
+                plan = K.plan({**settings(), "sliders": v["sliders"], "max_concepts": 0, "_no_lock": True},
+                              T, profile, "1girl, nude")
+                assert not [n for n in plan.notes if n.startswith("⚠")], (profile, p["name"], v["name"], plan.notes)
+
+
+def test_framing_skip_and_step_clashes():
+    # close-up skips off-screen body/lower sliders while keeping face/skin sliders
+    st = {**settings(), "sliders": {"camera-shot": -3, "thighs": 2, "breasts": 2, "freckles": 1, "facial-hair": 1},
+          "who": {"thighs": "Everyone", "breasts": "Everyone", "freckles": "Everyone", "facial-hair": "Everyone"},
+          "max_concepts": 0, "_no_lock": True}
+    p = K.plan(st, T, "realistic", "1boy, portrait")
+    sliders_in_plan = {c.slider for c in p.concepts}
+    assert "camera-shot" in sliders_in_plan
+    assert "freckles" in sliders_in_plan and "facial-hair" in sliders_in_plan
+    assert "thighs" not in sliders_in_plan and "breasts" not in sliders_in_plan
+    assert any("off-screen" in n for n in p.notes)
+    # medium shot keeps breasts, skips legs/genitals
+    med = K.plan({**st, "sliders": {"camera-shot": -1, "breasts": 2, "thighs": 2}}, T, "realistic", "1girl")
+    med_sliders = {c.slider for c in med.concepts}
+    assert "breasts" in med_sliders and "thighs" not in med_sliders
+    # step-specific clashes: from-behind + at viewer clashes, from-behind + three-quarter does not
+    clash_plan = K.plan({**settings(), "sliders": {"camera-angle": 2, "head-turn": -2}, "max_concepts": 0},
+                        T, "realistic", "1girl")
+    assert any("clash" in n for n in clash_plan.notes)
+    assert not any(c.slider in ("camera-angle", "head-turn") and c.role == "opposite" for c in clash_plan.concepts)
+    ok_plan = K.plan({**settings(), "sliders": {"camera-angle": 2, "head-turn": 1}, "max_concepts": 0},
+                     T, "realistic", "1girl")
+    assert not any("clash" in n for n in ok_plan.notes)
+    # posture lying + pose-style powerful clashes; lying + sensual does not
+    assert any("clash" in n for n in K.plan(
+        {**settings(), "sliders": {"posture": 3, "pose-style": -2}, "max_concepts": 0}, T, "realistic", "1girl").notes)
+    assert not any("clash" in n for n in K.plan(
+        {**settings(), "sliders": {"posture": 3, "pose-style": 2}, "max_concepts": 0}, T, "realistic", "1girl").notes)
+
+
+def test_pose_and_lighting_domains_are_fused_for_coherent_composition():
+    sliders = {s["key"]: K.slider_range(s)[1] for s in T["sliders"]
+               if s.get("phase") in ("pose", "lighting")}
+    st = {**settings(), "sliders": sliders, "who": {k: "Everyone" for k in sliders},
+          "max_concepts": 6, "_no_lock": True}
+    p = K.plan(st, T, "realistic", "1girl, solo")
+    assert len(p.concepts) == 5
+    by_phase = {}
+    for c in p.concepts:
+        by_phase.setdefault(c.phase, []).append(c)
+    assert len(by_phase["pose"]) == 3
+    assert len(by_phase["lighting"]) == 2
+    assert K.peak_active(p.concepts, st, T) == 3
+    assert K.effective_rotate(st, K.peak_active(p.concepts, st, T)) == 0
+    fused = {c.slider: c for c in p.concepts}
+    assert "torso" in fused["fuse:pose-mechanics@pose"].text
+    assert fused["fuse:pose-mechanics@pose"].variants and len(fused["fuse:pose-mechanics@pose"].variants) > 1
+    assert "background" in fused["fuse:lighting-environment@lighting"].text
+    assert not any("clash" in n or "capped where" in n for n in p.notes)
+
+
+def test_peak_active_avoids_unnecessary_rotation():
+    # Pose (0..0.35) + Detail (with start=0.25, end=0.75 -> detail starts at 0.40): zero overlap.
+    # Pose frame controls are fused, so peak concurrent falls to 3; nothing rotates.
+    st = {**settings(), "start": 0.25, "end": 0.75, "max_concepts": 6, "_no_lock": True,
+          "sliders": {"camera-shot": 3, "posture": 1, "camera-angle": -2, "freckles": 1, "moles": 1, "wrinkles": 1},
+          "who": {"freckles": "Everyone", "moles": "Everyone", "wrinkles": "Everyone"}}
+    p = K.plan(st, T, "realistic", "1girl")
+    assert len(p.concepts) == 5  # Posture + Camera shot now share one frame-composition prediction
+    assert K.peak_active(p.concepts, st, T) == 3
+    assert K.effective_rotate(st, K.peak_active(p.concepts, st, T)) == 0
+    assert not any("take turns" in n or "dropped" in n for n in p.notes), p.notes
+
+
 if __name__ == "__main__":
     fails = 0
     for name, fn in sorted(globals().items()):
@@ -1068,3 +1312,17 @@ if __name__ == "__main__":
                 fails += 1
                 print("FAIL ", name, e)
     sys.exit(1 if fails else 0)
+
+
+def test_renamed_levels_keep_legacy_infotext_aliases():
+    """Reorganized labels must not make infotexts from older builds unreadable."""
+    legacy = {
+        "anus": ("tight", -2),
+        "penis": ("hung", 2),
+        "nipple-state": ("soft", -2),
+        "vulva-texture": ("fleshy", 2),
+        "biceps": ("toned", 1),
+        "pectorals": ("defined", 1),
+    }
+    for key, (name, expected) in legacy.items():
+        assert K.level_value(BY[key], name) == expected, (key, name)

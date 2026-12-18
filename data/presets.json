@@ -1,8 +1,8 @@
 {
   "_comment": [
-    "Body presets: picking one fills the sliders of its scope and sets the scope's other sliders to 0. Never touched: Pose, Arousal, Skin tone and Nipple melanin (no body type comes with a skin colour), Anatomy fix.",
+    "Body presets: picking one fills the explicit body/anatomy scope and sets its other controls to 0 (Prompt default for dropdown controls). Never touched: Pose, Arousal, Anus, Skin tone, Nipple & areola tone, Flush, Sweat and Anatomy fix. Pectorals remain included in this scope although displayed in Muscle; Foreskin remains included although displayed as a dropdown in Male. Hair and skin-mark variants are included where named. Numeric values are retained internally.",
     "Per profile: a preset's 'profiles' overrides apply on that profile (Porn star: airbrushed skin on Realistic and Stylized only); a slider that is off on a profile (Skin realism, Cellulite, Scrotum in Anime) is left at 0 there.",
-    "At most 9 sliders per variant, profile overrides included: every moved slider costs passes, and 10 or more are capped where they overlap."
+    "At most 9 sliders per variant, profile overrides included. Presets change slider values and the mask / anti-burn hints only; they never silently increase Max concepts. Actual extra concept-pass cost is shown in the status line."
   ],
   "scope": [
     "masc-fem",
@@ -15,6 +15,7 @@
     "muscle",
     "body-fat",
     "belly",
+    "pectorals",
     "lats",
     "biceps",
     "abs",
@@ -28,22 +29,21 @@
     "penis",
     "penis-girth",
     "testicles",
-    "pectorals",
     "scrotum",
     "foreskin",
     "skin-realism",
     "cellulite",
-    "stretch-marks",
+    "facial-hair",
+    "body-hair",
+    "armpit-hair",
+    "pubic-hair",
+    "limb-hair",
     "scars",
+    "stretch-marks",
     "moles",
     "birthmarks",
     "freckles",
-    "wrinkles",
-    "facial-hair",
-    "body-hair",
-    "pubic-hair",
-    "armpit-hair",
-    "limb-hair"
+    "wrinkles"
   ],
   "presets": [
     {

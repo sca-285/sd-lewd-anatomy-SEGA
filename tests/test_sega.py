@@ -591,17 +591,18 @@ def test_overlap_budget_is_per_pixel():
     assert torch.all(norm(g) <= norm(a + c) * 1.5 + 1e-4)          # the strongest single slider per pixel
 
 
-def test_sign_election_where_sliders_disagree():
-    """Opposite pushes on the same latent values no longer cancel into mush: the minority is dropped."""
+def test_opposing_pushes_cancel_naturally_and_aligned_pushes_reinforce():
+    """Opposing vectors balance by addition; aligned vectors reinforce up to the budget."""
     torch.manual_seed(2)
     d = torch.randn(1, 4, 8, 8)
-    a, b = d, -0.5 * d                                            # b pushes against a everywhere
+    a, b = d, -0.5 * d
     s = Sega(budget=0)
-    g = s.guidance_from_diffs([a, b], [1.0, 1.0], [0.0] * 2, [True] * 2, owners=["a", "b"], overlap_budget=1.5)
-    assert torch.allclose(g, a, atol=1e-5)                        # not 0.5 * d
-    c = 0.5 * d                                                   # agreeing: summed, then capped
-    g2 = Sega(budget=0).guidance_from_diffs([a, c], [1.0, 1.0], [0.0] * 2, [True] * 2, owners=["a", "c"],
-                                            overlap_budget=1.5)
+    g = s.guidance_from_diffs([a, b], [1.0, 1.0], [0.0] * 2, [True] * 2,
+                              owners=["a", "b"], overlap_budget=2.5)
+    assert torch.allclose(g, 0.5 * d, atol=1e-5)
+    c = 0.5 * d
+    g2 = Sega(budget=0).guidance_from_diffs([a, c], [1.0, 1.0], [0.0] * 2, [True] * 2,
+                                            owners=["a", "c"], overlap_budget=2.5)
     assert torch.allclose(g2, 1.5 * d, atol=1e-4)
     assert s.overlap is not None and s.overlap["max_sliders"] == 2
 

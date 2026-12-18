@@ -1,0 +1,395 @@
+{
+  "_comment": [
+    "30 curated semantic composition presets across portraits, standing, seated, kneeling, reclining, dynamic and pin-up directions. Every pair differs in at least three pose/camera controls. These are conditioning presets, not exact OpenPose skeletons."
+  ],
+  "scope": [
+    "pose-energy",
+    "pose-style",
+    "posture",
+    "camera-shot",
+    "camera-height",
+    "camera-angle",
+    "camera-roll",
+    "head-turn"
+  ],
+  "presets": [
+    {
+      "name": "Portrait compositions",
+      "variants": [
+        {
+          "name": "Direct frontal portrait",
+          "sliders": {
+            "camera-shot": -3,
+            "camera-angle": -3,
+            "head-turn": -2
+          }
+        },
+        {
+          "name": "Three-quarter bust portrait",
+          "sliders": {
+            "camera-shot": -2,
+            "camera-angle": -2,
+            "head-turn": 1,
+            "camera-height": -1
+          }
+        },
+        {
+          "name": "Side-profile portrait",
+          "sliders": {
+            "camera-shot": -2,
+            "camera-angle": -1,
+            "head-turn": 2,
+            "camera-height": 1,
+            "camera-roll": 1
+          }
+        },
+        {
+          "name": "Leaning low-angle portrait",
+          "sliders": {
+            "pose-energy": -1,
+            "pose-style": -2,
+            "posture": -1,
+            "camera-shot": -3,
+            "camera-angle": -2,
+            "head-turn": 1,
+            "camera-height": 2
+          }
+        },
+        {
+          "name": "Over-shoulder portrait crop",
+          "sliders": {
+            "pose-energy": 1,
+            "pose-style": 2,
+            "posture": -1,
+            "camera-shot": -2,
+            "camera-angle": 1,
+            "head-turn": 2,
+            "camera-height": -1
+          }
+        }
+      ]
+    },
+    {
+      "name": "Standing compositions",
+      "variants": [
+        {
+          "name": "Contrapposto full figure",
+          "sliders": {
+            "pose-style": 2,
+            "posture": -2,
+            "camera-shot": 3,
+            "camera-angle": -2,
+            "head-turn": 1,
+            "camera-height": -1
+          }
+        },
+        {
+          "name": "Side-profile silhouette",
+          "sliders": {
+            "posture": -2,
+            "camera-shot": 3,
+            "camera-angle": -1,
+            "head-turn": 2,
+            "camera-height": 1
+          }
+        },
+        {
+          "name": "From-behind full figure",
+          "sliders": {
+            "pose-energy": 1,
+            "pose-style": 2,
+            "posture": -2,
+            "camera-shot": 4,
+            "camera-angle": 2,
+            "head-turn": 2,
+            "camera-height": -1
+          }
+        },
+        {
+          "name": "Low-angle three-quarter full figure",
+          "sliders": {
+            "pose-energy": 1,
+            "pose-style": 1,
+            "posture": -2,
+            "camera-shot": 4,
+            "camera-height": 2,
+            "camera-angle": -2,
+            "head-turn": 1
+          }
+        },
+        {
+          "name": "Relaxed hands-at-waist full figure",
+          "sliders": {
+            "pose-energy": -1,
+            "pose-style": -1,
+            "posture": -2,
+            "camera-shot": 3,
+            "camera-angle": -3,
+            "head-turn": -2,
+            "camera-height": -1
+          }
+        },
+        {
+          "name": "Graceful stride in wide frame",
+          "sliders": {
+            "pose-energy": 2,
+            "pose-style": 1,
+            "posture": -1,
+            "camera-shot": 4,
+            "camera-angle": -2,
+            "head-turn": 1,
+            "camera-height": 2,
+            "camera-roll": 1
+          }
+        }
+      ]
+    },
+    {
+      "name": "Seated compositions",
+      "variants": [
+        {
+          "name": "Upright seated portrait",
+          "sliders": {
+            "posture": 1,
+            "camera-shot": 2,
+            "camera-angle": -3,
+            "head-turn": -2,
+            "camera-height": -1
+          }
+        },
+        {
+          "name": "Side-facing seated figure",
+          "sliders": {
+            "pose-style": 1,
+            "posture": 1,
+            "camera-shot": 2,
+            "camera-angle": -1,
+            "head-turn": 1,
+            "camera-height": 1
+          }
+        },
+        {
+          "name": "Elevated three-quarter seated figure",
+          "sliders": {
+            "pose-style": -1,
+            "posture": 1,
+            "camera-shot": 2,
+            "camera-height": -2,
+            "camera-angle": -2,
+            "camera-roll": 1,
+            "head-turn": 2
+          }
+        },
+        {
+          "name": "Forward-leaning seated three-quarter",
+          "sliders": {
+            "pose-energy": 1,
+            "pose-style": 2,
+            "posture": 1,
+            "camera-shot": 3,
+            "camera-angle": -2,
+            "head-turn": -1,
+            "camera-height": -2,
+            "camera-roll": 1
+          }
+        }
+      ]
+    },
+    {
+      "name": "Kneeling compositions",
+      "variants": [
+        {
+          "name": "Upright two-knee kneel",
+          "sliders": {
+            "pose-style": 2,
+            "posture": 2,
+            "camera-shot": 2,
+            "camera-angle": -3,
+            "camera-height": 1
+          }
+        },
+        {
+          "name": "One-knee lunge",
+          "sliders": {
+            "pose-energy": 2,
+            "pose-style": -2,
+            "posture": 9,
+            "camera-shot": 3,
+            "camera-angle": -2,
+            "camera-height": 2,
+            "camera-roll": 1
+          }
+        },
+        {
+          "name": "All-fours over-shoulder composition",
+          "sliders": {
+            "pose-style": 2,
+            "posture": 8,
+            "camera-shot": 3,
+            "camera-angle": 1,
+            "head-turn": 2,
+            "camera-height": -1
+          }
+        },
+        {
+          "name": "Side-facing kneel with lifted torso",
+          "sliders": {
+            "pose-energy": 1,
+            "pose-style": 2,
+            "posture": 2,
+            "camera-shot": 4,
+            "camera-angle": -1,
+            "head-turn": 1,
+            "camera-height": 2
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reclining compositions",
+      "variants": [
+        {
+          "name": "Side-lying full figure",
+          "sliders": {
+            "pose-style": 2,
+            "posture": 4,
+            "camera-shot": 3,
+            "camera-angle": -1,
+            "head-turn": 2,
+            "camera-height": -2
+          }
+        },
+        {
+          "name": "Supine overhead composition",
+          "sliders": {
+            "pose-style": 2,
+            "posture": 5,
+            "camera-shot": 3,
+            "camera-angle": -3,
+            "head-turn": -2,
+            "camera-height": -2
+          }
+        },
+        {
+          "name": "Prone propped composition",
+          "sliders": {
+            "pose-energy": 1,
+            "pose-style": 2,
+            "posture": 6,
+            "camera-shot": 2,
+            "camera-angle": 1,
+            "head-turn": -2,
+            "camera-height": -1
+          }
+        },
+        {
+          "name": "Supported recline",
+          "sliders": {
+            "pose-style": 2,
+            "posture": 7,
+            "camera-shot": 3,
+            "camera-angle": -2,
+            "head-turn": -1,
+            "camera-height": 1
+          }
+        },
+        {
+          "name": "Side-reclined over-shoulder view",
+          "sliders": {
+            "pose-energy": 1,
+            "pose-style": 2,
+            "posture": 4,
+            "camera-shot": 4,
+            "camera-angle": 1,
+            "head-turn": 1,
+            "camera-height": 1,
+            "camera-roll": 1
+          }
+        }
+      ]
+    },
+    {
+      "name": "Dynamic compositions",
+      "variants": [
+        {
+          "name": "Standing torso twist",
+          "sliders": {
+            "pose-energy": 2,
+            "pose-style": -2,
+            "posture": -1,
+            "camera-shot": 3,
+            "camera-angle": -1,
+            "head-turn": 2,
+            "camera-height": 1,
+            "camera-roll": 1
+          }
+        },
+        {
+          "name": "Full-body upward stretch",
+          "sliders": {
+            "pose-energy": 2,
+            "pose-style": -1,
+            "posture": -1,
+            "camera-shot": 4,
+            "camera-angle": -1,
+            "head-turn": -2
+          }
+        },
+        {
+          "name": "Twisting reach from three-quarter view",
+          "sliders": {
+            "pose-energy": 2,
+            "pose-style": -1,
+            "posture": -1,
+            "camera-shot": 4,
+            "camera-angle": -2,
+            "head-turn": 2,
+            "camera-height": -1
+          }
+        },
+        {
+          "name": "Raised-arm full-body stretch from side",
+          "sliders": {
+            "pose-energy": 2,
+            "pose-style": -1,
+            "posture": -2,
+            "camera-shot": 4,
+            "camera-angle": -1,
+            "head-turn": -2,
+            "camera-height": 2,
+            "camera-roll": 1
+          }
+        }
+      ]
+    },
+    {
+      "name": "Pin-up & expressive compositions",
+      "variants": [
+        {
+          "name": "Pin-up standing three-quarter",
+          "sliders": {
+            "pose-energy": 1,
+            "pose-style": 2,
+            "posture": -2,
+            "camera-shot": 3,
+            "camera-angle": -2,
+            "head-turn": 2,
+            "camera-height": -2
+          }
+        },
+        {
+          "name": "Floor-level reclining composition",
+          "sliders": {
+            "pose-energy": -1,
+            "pose-style": 2,
+            "posture": 7,
+            "camera-shot": 3,
+            "camera-angle": 1,
+            "head-turn": 2,
+            "camera-height": -2
+          }
+        }
+      ]
+    }
+  ]
+}

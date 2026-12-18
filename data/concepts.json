@@ -1,13 +1,16 @@
 {
   "_comment": [
     "Lewd Anatomy concept tables. These texts are encoded into SEGA concept conditionings; they never appear in the prompt.",
-    "Every slider has five steps: -2, -1, 0 (neutral, nothing computed), +1, +2; a one-sided slider (no 'below': Anatomy fix, Wrinkles) has 0, +1, +2. 'below' names -2 and -1, 'levels' names +1 and +2.",
-    "An entry is {\"text\", \"direction\" (toward | away), \"scale\" (relative, default 1), \"warmup\" (optional, 0-1 of the steps)}. A plain string is a 'toward' entry.",
-    "A step v computes at most three concepts: toward the entry of v, away from the entry of the opposite side's first step (-1 for +v, +1 for -v), and on the + side, away from 'cap' unless Allow exaggerated.",
-    "Strength of a step = base_scale * Strength * step_gain[|v|] * role factor * entry scale. step_gain keeps +-2 a steady step up from +-1, not a jump.",
-    "The engine appends each text to the user's prompt and guides against the prompt's own prediction, so the scene and clothes cancel.",
-    "Concept strings are anatomy only: no garment and no whole-person name, because those drag a default outfit.",
+    "Most controls use five steps: -2, -1, 0 (neutral, nothing computed), +1, +2; one-sided controls (Anatomy fix, Wrinkles, Camera roll and Rim light) use 0, +1, +2 or fewer. 'below' names negative steps and 'levels' names positive steps. Controls with 'ui': 'dropdown' present discrete choices instead of a numeric slider; engine values and preset values remain numeric.",
+    "An entry is {text, direction (toward | away), scale (relative, default 1), warmup (optional, 0-1 of the steps), variants (optional seeded alternatives)}. A plain string is a toward entry.",
+    "Strength of a step = base_scale * Strength * step_gain[|v|] * role factor * entry scale. step_gain keeps a second step stronger than a first without an abrupt jump.",
+    "The engine appends each concept text to the user's prompt and guides against the prompt's own prediction, so the scene and clothes are present on both sides and generally cancel.",
     "Anime tags are checked against the Danbooru tag list shipped with tag-autocomplete (danbooru.csv). No entry may address age.",
+    "A step v computes at most three concepts: toward the entry of v, away from the entry of the opposite side's first step (-1 for +v, +1 for -v), and on the + side, away from 'cap' unless Allow exaggerated. Direct categorical selectors can opt out of counter-pushes.",
+    "Pose tab (phase 'pose'): every Pose control runs in the first 35 % of the schedule whatever Range start says. Pose energy and Pose style use body-part attention masks; Posture, Camera shot, Camera height, Viewpoint, Camera roll and Head turn are whole-frame composition edits. Protect face applies to controls marked 'keep_face' (all except Viewpoint and Head turn). Never in the hires pass.",
+    "keep_face (Pose energy, Pose style, Posture, Camera shot, Camera height and Camera roll): with Protect face on, the slider's edit is zeroed on the face like a body slider's, and the face mask is refreshed every step while it runs. Viewpoint and Head turn are not protected because they need to redraw the face.",
+    "Anatomy concept strings avoid garment and whole-person names, because those drag a default outfit. Lighting concepts use separate subject/background anchors and do not name light fixtures.",
+    "Pose energy and Pose style use restrained body-mechanics descriptions with body-part attention masks; Posture, Camera shot, Camera height, Viewpoint, Camera roll and Head turn are whole-frame composition controls.",
     "taper: each concept's edit fades to 0 over the last share of its window (no abrupt low-noise edits, which smear detail).",
     "face_every / face_threshold: Protect face recomputes its face mask every N steps; the face is where the probe words' attention is above this share of its peak.",
     "A step's entry may be a list: several separate concepts on that step (Anatomy fix). A slider with no 'below' names is one-sided: 0, +1, +2.",
@@ -16,18 +19,16 @@
     "phase 'fix' (Anatomy fix): runs from 30 % of the range on, never in the composition-setting first steps; 'area' is the slider's own Concept mask area.",
     "stale_decay: with Rotate (or more concepts than Max concepts), a concept's kept difference fades by this factor for every step it is reused (it was measured on an earlier latent).",
     "An entry's 'unless' lists regions: the entry is left out while a slider in one of them is moved (Anatomy fix vs the chest and genital sliders).",
-    "phases: each slider's 'phase' runs in that part of the step range (fractions of start..end): shape early (to 0.8), detail late (from 0.3, on past the end to 1.15), fix (Anatomy fix) 0.3-0.85.",
-    "control: the gain every edit gets in each Control mode; Sliders also turns Perp-Neg off.",
+    "phases: each slider's 'phase' runs in that part of the step range (fractions of start..end): shape early (to 0.8), detail late (from 0.3, on past the end to 1.15), fix (Anatomy fix) 0.3-0.85, lighting late (from 0.55 to the range end, strictly after Pose when the chosen range permits it).",
+    "control: the gain every edit gets in each Control mode; only Prompt enables Perp-Neg. Balanced keeps complementary edits aligned for synergy; Sliders uses a higher gain without Perp-Neg.",
     "Small parts of the frame (vulva, anus, nipples, genital textures) have their own small mask 'area' 0.1, and Vulva runs as a detail slider: early in the steps their words' attention is spread over the whole image, and an edit there re-coloured hair and moved hands.",
-    "overlap_budget: wherever several sliders edit the same pixels, their summed edit there stays within this many times the strongest single slider at that pixel. 'region' groups sliders: an entry's 'unless', detail_after_shape, wait_for and region_warn.",
-    "Pose tab ('scope': 'global', phase 'pose'): the whole picture, in the first 35 % of the schedule whatever Range start says (composition is set there); no concept mask, no Protect face, never in the hires pass. The + steps push away from the -1 entry, the checkpoint's stock pose / eye-level shot / straight gaze. Pose energy names no standing pose, so a sitting or lying prompt stays sitting or lying.",
-    "keep_face (Pose energy, Camera height): with Protect face on, the slider's edit is zeroed on the face like a body slider's, and the face mask is refreshed every step while it runs. Reduces face changes, cannot stop them.",
+    "overlap_budget: wherever distinct fused concepts edit the same pixels, their vector sum stays within this many times the strongest owner at that pixel. Opposing directions cancel naturally; aligned directions reinforce within the bound. 'region' groups sliders for 'unless', detail_after_shape and wait_for.",
     "nudity_lock: automatic, no slider. When the prompt asks for full nudity (nude, completely nude, naked) and names no partial nudity (topless, shirtless...), no garment and no clothed person, one concept pushes away from clothes (measured from the prompt, its own mask area 0.5). Never in the hires pass or on tiles.",
     "'face': 'features' (Facial hair, Skin realism, Skin tone, Cum, the marks, Wrinkles): with Protect face on, the edit is zeroed only on the core of the face mask (eyes, eyebrows, nose and lips, above face_core_threshold of the peak), so it can reach jaw, chin, cheeks and upper lip.",
     "The face probe text is '<prompt>, face, eyes, eyebrows, nose, lips'.",
-    "Warnings: warn_time (expected extra time, 8.0 = +800 %) in the status line and the console; region_warn (this many sliders moved on one region) in the status line; overlap_warn (share of the image where the per-pixel cap cut a multi-slider spot below 60 %) once per pass in the console.",
-    "Overlap merge: before the per-pixel cap, the sliders' edits go through sign election (as TIES merging): on each latent value the minority's opposite push is dropped instead of cancelling, so agreeing sliders keep more of the budget.",
-    "fuse: sliders of one part (breasts, nipples, penis, vulva, testicles) moved together become one concept per role, within one phase (Penis + Erection apart from Veins + Wetness + Foreskin; Testicles apart from Scrotum), their texts joined ('large areolae, erect nipples, brown nipples'), at the strongest member's scale. detail_after_shape: in a region where a shape concept runs, detail concepts start at this share of the range.",
+    "Warnings: warn_time (estimated extra concept-pass time, 8.0 = +800 %) in the status line and console; overlap_warn (share of the image where the measured per-pixel overlap cap cuts a multi-owner spot below 60 %) once per pass in the console. Slider count alone is never an overlap warning.",
+    "Overlap merge: no sign election. Opposing latent edit vectors cancel naturally; aligned vectors reinforce, then the per-pixel safety budget limits only genuinely excessive combined edits.",
+    "fuse: sliders in one semantic domain moved together become one concept per role, within one phase. Existing anatomy groups are joined into coherent part descriptions; Pose uses body-mechanics, frame-composition and viewpoint domains; Lighting uses subject and environment domains. The strongest member sets base scale with a small bounded synergy bonus, and seeded variants are preserved. detail_after_shape: in a region where a shape concept runs, detail concepts start at this share of the range.",
     "edit_cap: at every pixel the summed slider edit stays within this many times the prompt's own CFG push there (smoothed, floor = a quarter of its mean). Needs CFG > 1. 0 = off.",
     "mask_words: the words of a concept its mask is read from (pubic, armpit, chest, arm, leg...). CLIP ties a bare 'hair' to the hair on the head: read from every token, the Hair tab's masks took in the head and face. Hair concepts name where the hair is and avoid generic 'detailed hair'.",
     "wait_for: regions (or '*' = any) whose running shape concepts make this detail slider start at detail_after_shape too. shape_after_pose: while a Pose slider runs, shape sliders start at this share of the Pose window.",
@@ -37,11 +38,13 @@
     "Merge: identical concepts of one phase from two sliders are computed once, at the stronger scale (Breasts -2 and Pectorals -2: one 'flat chest').",
     "Stretch marks (Hair & marks) and Cellulite (Skin): skin details like the marks, masks read from their own nouns, never on the face. Cellulite is off in Anime (no usable tag); Danbooru's stretch_marks tag is rare, so Anime is weak there.",
     "'ref': true on a step (-1 sparse chest hair, -1 lightly toned body, -1 half-erect): that step is only where the push is measured from, never pushed toward. The minus side then only takes away: a hairless chest stays hairless at -1, a hairy one gets less hair. The opposite push carries the edit, at toward strength.",
-    "Pose style (Pose tab): -2 powerful, -1 confident, +1 graceful, +2 sensual; the character's bearing, for anyone (the prompt says who). Pose energy is how much motion. Pose energy - with Pose style is a clash (arms at sides vs crossed arms / hand on hip), softened.",
+    "Pose style (Pose tab): -2 powerful, -1 confident, +1 graceful, +2 sensual; implemented with restrained body-position and hand-placement descriptions, not costume, character or genre cues. Pose energy controls body movement without specifying a standing stance. The prompt's posture remains the source of sitting / kneeling / lying unless Posture is deliberately changed. Pose style and Pose energy use body-part attention masks and a reduced per-entry scale to limit incidental non-body details.",
     "by_scene (Pose style): the slider's profile tables have 'women', 'men' and 'any' (no gender, or both: then it is off as mixed_scene says); futa read as women, cuntboys as men. 'variants' in an entry: each image of the batch takes one, by its seed (the same seed always the same pose).",
-    "Genitals as shape + detail: Penis size and Penis girth (shape, fused with Erection), Veins / Wetness / Foreskin (detail); Testicles (shape), Scrotum tight <-> hanging (detail, waits for the testicles); Labia, Vulva puffiness, Vulva texture (detail, small masks, fused). anime tags thick penis / puffy pussy are e621's (Pony), not Danbooru's.",
+    "Genitals as shape + detail: Penis size and Penis girth (shape, fused with Erection), Veins / Wetness / Foreskin (detail); Testicles (shape), Scrotum tight <-> hanging (detail, waits for the testicles); Labia prominence, Vulva puffiness, Vulva detail (detail, small masks, fused). anime tags thick penis / puffy pussy are e621's (Pony), not Danbooru's.",
     "No fluid in a shape step: precum is Penis wetness's (detail), never Erection's; a shape concept naming a fluid would draw it in the first, composition-setting steps and fight Penis wetness.",
-    "Above Max concepts, detail sliders first lose their caps, then their counter-pushes, before anything takes turns ('• N detail caps / counter-pushes left out'). 'spots' (scars, moles, birthmarks, freckles, stretch marks) do not count toward region_warn: they dot the skin, they do not pile up on one spot."
+    "Max concepts is a user-controlled concurrency limit. Where possible, safe detail caps / counter-pushes are shed before concepts take turns. UI presets never raise Max concepts behind the user's back. 'spots' (scars, moles, birthmarks, freckles, stretch marks) remain separate concepts because they distribute across the skin.",
+    "Lighting controls are prompt-aware edits, not physical relighting: subject concepts use face/body/hair/subject tokens; environment concepts use background/surroundings/environment tokens. Environment separation depends on the checkpoint's cross-attention and the prompt's setting words.",
+    "'direct': true on discrete lighting selectors means the selected direction / temperature is pushed directly, without a counter-push toward an unrelated category."
   ],
   "base_scale": 5.0,
   "step_gain": {
@@ -72,7 +75,11 @@
       0.35
     ],
     "detail_after_shape": 0.6,
-    "shape_after_pose": 0.7
+    "shape_after_pose": 0.7,
+    "lighting": [
+      0.55,
+      1.0
+    ]
   },
   "profiles": {
     "realistic": {
@@ -177,7 +184,7 @@
       ],
       "levels": [
         "large",
-        "hung"
+        "very large"
       ],
       "who": "Men",
       "concepts": {
@@ -191,7 +198,7 @@
             "scale": 0.6
           },
           "large": "large penis",
-          "hung": "huge penis",
+          "very large": "huge penis",
           "cap": {
             "text": "gigantic penis",
             "direction": "away"
@@ -201,7 +208,7 @@
           "tiny": "tiny penis",
           "small": "small penis",
           "large": "large penis",
-          "hung": "huge penis, very long penis",
+          "very large": "huge penis, very long penis",
           "cap": {
             "text": "gigantic penis, oversized penis",
             "direction": "away"
@@ -211,7 +218,7 @@
           "tiny": "tiny penis",
           "small": "small penis",
           "large": "large penis",
-          "hung": "huge penis",
+          "very large": "huge penis",
           "cap": {
             "text": "gigantic penis",
             "direction": "away"
@@ -222,7 +229,10 @@
       "fuse": "penis",
       "mask_words": [
         "penis"
-      ]
+      ],
+      "aliases": {
+        "hung": 2
+      }
     },
     {
       "key": "penis-girth",
@@ -350,7 +360,7 @@
     },
     {
       "key": "vulva",
-      "label": "Labia",
+      "label": "Labia prominence",
       "phase": "detail",
       "below": [
         "closed",
@@ -489,7 +499,7 @@
         "small"
       ],
       "levels": [
-        "defined",
+        "medium",
         "large"
       ],
       "who": "Men",
@@ -501,35 +511,38 @@
             "direction": "away",
             "scale": 0.7
           },
-          "defined": "pectorals",
           "large": "large pectorals",
           "cap": {
             "text": "huge pectorals",
             "direction": "away"
-          }
+          },
+          "medium": "pectorals"
         },
         "realistic": {
           "flat": "flat chest",
           "small": "small pectorals",
-          "defined": "defined pectorals",
           "large": "large pectorals",
           "cap": {
             "text": "huge pectorals, exaggerated chest",
             "direction": "away"
-          }
+          },
+          "medium": "medium-sized pectorals"
         },
         "stylized": {
           "flat": "flat chest",
           "small": "small pectorals",
-          "defined": "defined pectorals",
           "large": "large pectorals",
           "cap": {
             "text": "huge pectorals",
             "direction": "away"
-          }
+          },
+          "medium": "medium-sized pectorals"
         }
       },
-      "region": "chest"
+      "region": "chest",
+      "aliases": {
+        "defined": 1
+      }
     },
     {
       "key": "waist",
@@ -708,45 +721,49 @@
       "label": "Masculine ↔ Feminine",
       "phase": "shape",
       "below": [
-        "stark",
+        "very masculine",
         "masculine"
       ],
       "levels": [
         "feminine",
-        "strong"
+        "very feminine"
       ],
       "who": null,
       "concepts": {
         "anime": {
-          "stark": "broad shoulders, narrow hips, adam's apple, pectorals",
           "masculine": "broad shoulders, narrow hips",
           "feminine": "wide hips, narrow waist",
-          "strong": "wide hips, narrow waist, curvy"
+          "very feminine": "wide hips, narrow waist, curvy",
+          "very masculine": "broad shoulders, narrow hips, adam's apple, pectorals"
         },
         "realistic": {
-          "stark": "broad shoulders, narrow hips, adam's apple, square jaw, masculine torso",
           "masculine": "broad shoulders, narrow hips, masculine torso",
           "feminine": "narrow shoulders, wide hips, feminine torso",
-          "strong": "narrow shoulders, wide hips, soft jawline, feminine torso",
           "cap": {
             "text": "exaggerated hourglass",
             "direction": "away"
-          }
+          },
+          "very feminine": "narrow shoulders, wide hips, soft jawline, feminine torso",
+          "very masculine": "broad shoulders, narrow hips, adam's apple, square jaw, masculine torso"
         },
         "stylized": {
-          "stark": "broad shoulders, narrow hips, adam's apple, square jaw",
           "masculine": "broad shoulders, narrow hips",
           "feminine": "narrow shoulders, wide hips",
-          "strong": "narrow shoulders, wide hips, narrow waist, soft jawline",
           "cap": {
             "text": "exaggerated hourglass figure",
             "direction": "away"
-          }
+          },
+          "very feminine": "narrow shoulders, wide hips, narrow waist, soft jawline",
+          "very masculine": "broad shoulders, narrow hips, adam's apple, square jaw"
         }
       },
       "mixed_scene": "off",
       "region": "build",
-      "area": 0.5
+      "area": 0.5,
+      "aliases": {
+        "stark": -2,
+        "strong": 2
+      }
     },
     {
       "key": "muscle",
@@ -885,7 +902,7 @@
     },
     {
       "key": "body-fat",
-      "label": "Weight",
+      "label": "Body build",
       "phase": "shape",
       "below": [
         "skinny",
@@ -1322,14 +1339,14 @@
     },
     {
       "key": "biceps",
-      "label": "Biceps",
+      "label": "Biceps size",
       "phase": "shape",
       "below": [
         "thin",
         "slim"
       ],
       "levels": [
-        "toned",
+        "medium",
         "large"
       ],
       "who": "Everyone",
@@ -1345,24 +1362,27 @@
             "direction": "away",
             "scale": 0.7
           },
-          "toned": "biceps",
           "large": {
             "text": "biceps, thick arms",
             "scale": 1.3
-          }
+          },
+          "medium": "biceps"
         },
         "realistic": {
           "thin": "thin slender arms",
           "slim": "slim arms",
-          "toned": "toned biceps",
           "large": "large muscular biceps",
           "cap": {
             "text": "extremely huge biceps",
             "direction": "away"
-          }
+          },
+          "medium": "medium-sized biceps"
         }
       },
-      "region": "upper-body"
+      "region": "upper-body",
+      "aliases": {
+        "toned": 1
+      }
     },
     {
       "key": "butt",
@@ -1412,7 +1432,7 @@
       "label": "Anus",
       "phase": "detail",
       "below": [
-        "tight",
+        "closed",
         "small"
       ],
       "levels": [
@@ -1422,7 +1442,7 @@
       "who": "Everyone",
       "concepts": {
         "anime": {
-          "tight": {
+          "closed": {
             "text": "spread anus",
             "direction": "away",
             "scale": 1.3
@@ -1443,7 +1463,7 @@
           }
         },
         "realistic": {
-          "tight": "tight closed anus",
+          "closed": "tight closed anus",
           "small": "small anus",
           "puffy": "puffy anus",
           "very puffy": "very puffy anus",
@@ -1460,7 +1480,10 @@
       ],
       "mask_words": [
         "anus"
-      ]
+      ],
+      "aliases": {
+        "tight": -2
+      }
     },
     {
       "key": "nipples",
@@ -1597,7 +1620,7 @@
     },
     {
       "key": "foreskin",
-      "label": "Foreskin",
+      "label": "Foreskin state",
       "phase": "detail",
       "below": [
         "circumcised",
@@ -1648,7 +1671,8 @@
         "penis",
         "glans",
         "circumcised"
-      ]
+      ],
+      "ui": "dropdown"
     },
     {
       "key": "limb-hair",
@@ -1853,14 +1877,20 @@
         },
         "realistic": {
           "bone dry": {
-            "text": "dry vulva",
+            "text": "dry vulva skin",
             "scale": 1.3
           },
-          "dry": "dry vulva",
-          "wet": "wet vulva, moist glistening labia",
-          "dripping": "dripping wet vulva, glistening wet labia, arousal fluid",
+          "dry": "dry vulva skin",
+          "wet": {
+            "text": "subtle natural moisture on the vulva, thin translucent surface film, restrained highlights",
+            "scale": 0.9
+          },
+          "dripping": {
+            "text": "visible localized moisture around the vulva, small irregular droplets, short gravity-aligned trails",
+            "scale": 0.85
+          },
           "cap": {
-            "text": "puddle of fluid, squirting",
+            "text": "excessive fluid pooling, large fluid puddles, squirting",
             "direction": "away"
           }
         }
@@ -1877,10 +1907,10 @@
     },
     {
       "key": "nipple-state",
-      "label": "Nipple erection",
+      "label": "Nipple state",
       "phase": "detail",
       "below": [
-        "soft",
+        "flat",
         "relaxed"
       ],
       "levels": [
@@ -1891,7 +1921,7 @@
       "concepts": {
         "anime": {},
         "realistic": {
-          "soft": {
+          "flat": {
             "text": "soft flat nipples",
             "scale": 1.3
           },
@@ -1909,7 +1939,10 @@
       "mask_words": [
         "nipples",
         "areolae"
-      ]
+      ],
+      "aliases": {
+        "soft": -2
+      }
     },
     {
       "key": "flush",
@@ -1997,16 +2030,22 @@
         },
         "realistic": {
           "dry": {
-            "text": "sweaty skin, glistening skin",
+            "text": "visible perspiration, sweat",
             "direction": "away",
             "scale": 1.3
           },
           "less": {
-            "text": "sweaty skin",
+            "text": "sweaty skin, visible sweat beads",
             "direction": "away"
           },
-          "sweaty": "sweaty skin, glistening skin, sweat drops",
-          "drenched": "drenched in sweat, dripping sweat, wet glistening skin"
+          "sweaty": {
+            "text": "light perspiration, tiny irregular sweat beads, subtle localized skin sheen",
+            "scale": 0.9
+          },
+          "drenched": {
+            "text": "heavy perspiration, dense irregular sweat beads, short gravity-aligned sweat trails",
+            "scale": 0.85
+          }
         }
       },
       "region": "skin",
@@ -2132,7 +2171,7 @@
     },
     {
       "key": "vulva-texture",
-      "label": "Vulva texture",
+      "label": "Vulva detail",
       "phase": "detail",
       "below": [
         "smooth",
@@ -2140,7 +2179,7 @@
       ],
       "levels": [
         "detailed",
-        "fleshy"
+        "very detailed"
       ],
       "who": "Women",
       "concepts": {
@@ -2151,7 +2190,7 @@
             "direction": "away"
           },
           "detailed": "clitoral hood, clitoris",
-          "fleshy": "clitoral hood, clitoris, pussy juice"
+          "very detailed": "clitoral hood, clitoris, detailed labia"
         },
         "realistic": {
           "smooth": "smooth simple vulva, smooth labia",
@@ -2159,8 +2198,8 @@
             "text": "detailed labia folds",
             "direction": "away"
           },
-          "detailed": "detailed vulva, textured labia folds, moist pink inner labia",
-          "fleshy": "highly detailed vulva, wrinkled labia folds, glistening moist inner labia, clitoral hood",
+          "detailed": "detailed vulva, visible labia folds, natural skin texture",
+          "very detailed": "highly detailed vulva, pronounced labia folds, visible clitoral hood",
           "cap": {
             "text": "exaggerated genitals",
             "direction": "away"
@@ -2178,7 +2217,10 @@
         "genitals",
         "venus",
         "cleft"
-      ]
+      ],
+      "aliases": {
+        "fleshy": 2
+      }
     },
     {
       "key": "anatomy-fix",
@@ -2293,7 +2335,6 @@
       "key": "pose-energy",
       "label": "Pose energy",
       "phase": "pose",
-      "scope": "global",
       "below": [
         "stiff",
         "still"
@@ -2304,25 +2345,97 @@
       ],
       "concepts": {
         "anime": {
-          "stiff": "arms at sides, straight-on, symmetrical pose",
-          "still": "arms at sides",
-          "dynamic": "dynamic pose",
-          "dramatic": "dynamic pose, twisted torso"
+          "stiff": {
+            "variants": [
+              "torso held upright, shoulders level, arms close to the body",
+              "arms resting straight at the sides, torso held still",
+              "symmetrical shoulders, elbows close to the torso"
+            ],
+            "scale": 0.8
+          },
+          "still": {
+            "variants": [
+              "relaxed shoulders, arms resting naturally",
+              "torso aligned, hands relaxed, little body movement",
+              "balanced posture, shoulders loose, arms relaxed"
+            ],
+            "scale": 0.8
+          },
+          "dynamic": {
+            "variants": [
+              "torso rotated, one arm extended",
+              "shoulders turned, arms positioned asymmetrically",
+              "torso leaning to one side, one arm raised",
+              "hips and shoulders angled in opposing directions"
+            ],
+            "scale": 0.8
+          },
+          "dramatic": {
+            "variants": [
+              "deep torso rotation, both arms extended",
+              "strong torso lean, one arm raised and the other extended",
+              "arched torso, arms extended away from the body",
+              "pronounced torso twist, arms spread in a broad gesture"
+            ],
+            "scale": 0.8
+          }
         },
         "realistic": {
-          "stiff": "stiff symmetrical pose, arms at sides, facing the camera",
-          "still": "relaxed still pose, arms at sides",
-          "dynamic": "dynamic pose, body in motion",
-          "dramatic": "dramatic dynamic pose, twisted torso, asymmetrical pose, expressive gesture"
+          "stiff": {
+            "variants": [
+              "torso held upright, shoulders level, arms relaxed close to the body",
+              "arms resting straight at the sides, torso held still",
+              "symmetrical shoulders, elbows close to the torso, minimal movement"
+            ],
+            "scale": 0.8
+          },
+          "still": {
+            "variants": [
+              "relaxed shoulders, arms resting naturally",
+              "torso aligned, hands relaxed, minimal body movement",
+              "balanced posture, shoulders loose, arms relaxed"
+            ],
+            "scale": 0.8
+          },
+          "dynamic": {
+            "variants": [
+              "torso rotated, one arm extended, shoulders turned",
+              "arms positioned asymmetrically, torso angled to one side",
+              "torso leaning to one side, one arm raised into a gesture",
+              "hips and shoulders angled in opposing directions"
+            ],
+            "scale": 0.8
+          },
+          "dramatic": {
+            "variants": [
+              "deep torso rotation, one arm extended and the other raised",
+              "strong torso lean, both arms extended away from the body",
+              "arched torso, arms extended in opposing directions",
+              "pronounced torso twist, arms spread in a broad gesture"
+            ],
+            "scale": 0.8
+          }
         }
       },
-      "keep_face": true
+      "keep_face": true,
+      "area": 0.55,
+      "mask_words": [
+        "torso",
+        "shoulders",
+        "arms",
+        "hands",
+        "elbows",
+        "hips",
+        "legs",
+        "thighs"
+      ],
+      "fuse": "pose-mechanics",
+      "direct": true
     },
     {
       "key": "pose-style",
       "label": "Pose style",
       "phase": "pose",
-      "scope": "global",
       "keep_face": true,
       "below": [
         "powerful",
@@ -2337,145 +2450,539 @@
           "women": {
             "powerful": {
               "variants": [
-                "legs apart, crossed arms",
-                "legs apart, clenched hands",
-                "fighting stance, legs apart"
-              ]
+                "arms crossed across the lower torso",
+                "fists closed beside the hips, elbows bent",
+                "both hands resting firmly at the waist",
+                "forearms held beside the torso, elbows bent",
+                "hands clasped in front of the torso"
+              ],
+              "scale": 0.8
             },
             "confident": {
               "variants": [
-                "hands on own hips, legs apart",
-                "hand on own hip, leaning back",
-                "crossed arms, leaning back"
-              ]
+                "weight resting on one leg, one hand on hip",
+                "arms folded, shoulders relaxed",
+                "one hand resting at the waist, torso upright",
+                "one arm bent, hand resting at the waist",
+                "one forearm resting across the abdomen"
+              ],
+              "scale": 0.8
             },
             "graceful": {
               "variants": [
-                "contrapposto, hand on own hip, head tilt",
-                "contrapposto, hand on own chest, head tilt",
-                "contrapposto, hand in own hair"
-              ]
+                "gentle torso curve, one hand resting at the hip",
+                "one arm extended softly, wrist relaxed, other arm lowered",
+                "one hand resting lightly at the upper chest",
+                "one arm raised with a relaxed elbow, gentle torso curve",
+                "shoulders relaxed, hands lowered and open"
+              ],
+              "scale": 0.8
             },
             "sensual": {
               "variants": [
-                "contrapposto, arched back, hand in own hair",
-                "arched back, looking back",
-                "arms up, arched back, stretching",
-                "hand on own thigh, arched back, head tilt"
-              ]
+                "gentle back arch, hip shifted to one side, one hand on thigh",
+                "both arms raised, torso gently arched",
+                "one arm bent with the hand behind the head, hip shifted to one side",
+                "torso angled, shoulders turned, one arm lowered",
+                "one hand resting at the waist, slight back arch",
+                "leaning forward slightly, hips tilted, one hand at waist"
+              ],
+              "scale": 0.8
             }
           },
           "men": {
             "powerful": {
               "variants": [
-                "legs apart, crossed arms",
-                "legs apart, clenched hands",
-                "fighting stance, clenched hands"
-              ]
+                "arms folded firmly across the torso",
+                "feet apart, fists clenched, elbows bent near the waist",
+                "both hands braced at the hips, torso upright",
+                "one arm held beside the torso, the other bent",
+                "forearms crossed high on the torso"
+              ],
+              "scale": 0.8
             },
             "confident": {
               "variants": [
-                "hands on own hips, legs apart",
-                "crossed arms, leaning back",
-                "hand on own chin, legs apart"
-              ]
+                "weight resting on one leg, one hand placed on hip",
+                "arms folded loosely, shoulders relaxed, torso upright",
+                "one hand resting at the waist, body facing forward",
+                "one hand holding the opposite wrist at the waist",
+                "one hand resting on the opposite forearm"
+              ],
+              "scale": 0.8
             },
             "graceful": {
               "variants": [
-                "contrapposto, hand on own chin",
-                "contrapposto, hand on own chest",
-                "standing on one leg, arm behind head"
-              ]
+                "shoulders relaxed, one hand resting at the hip",
+                "one arm curved outward, wrist relaxed, opposite arm lowered",
+                "one hand resting loosely over the sternum",
+                "one elbow lifted outward, forearm angled upward, torso softly curved",
+                "hands relaxed, one arm slightly forward"
+              ],
+              "scale": 0.8
             },
             "sensual": {
               "variants": [
-                "arms behind head, leaning back",
-                "arm behind head, arched back",
-                "arms up, stretching",
-                "hand on own stomach, leaning back"
-              ]
+                "gentle back arch, one hand at waist",
+                "both hands behind the head, torso extended",
+                "one hand on the abdomen, torso leaning back",
+                "torso angled, shoulders rotated, one arm lowered",
+                "one arm extended upward, torso gently arched",
+                "leaning forward, one hand at hip"
+              ],
+              "scale": 0.8
             }
           },
           "any": {
-            "powerful": "legs apart, crossed arms",
-            "confident": "hands on own hips",
-            "graceful": "contrapposto, head tilt",
-            "sensual": "arched back, arms up"
+            "powerful": {
+              "variants": [
+                "wide stance, arms crossed in front of the torso",
+                "feet apart, fists clenched, shoulders squared"
+              ],
+              "scale": 0.8
+            },
+            "confident": {
+              "variants": [
+                "weight on one leg, one hand on hip",
+                "arms folded, torso upright, shoulders relaxed"
+              ],
+              "scale": 0.8
+            },
+            "graceful": {
+              "variants": [
+                "gentle torso curve, one arm extended softly",
+                "shoulders relaxed, hands lowered and open"
+              ],
+              "scale": 0.8
+            },
+            "sensual": {
+              "variants": [
+                "gentle back arch, arms raised",
+                "torso angled, shoulders turned, one hand at the hip"
+              ],
+              "scale": 0.8
+            }
           }
         },
         "realistic": {
           "women": {
             "powerful": {
               "variants": [
-                "wide powerful stance, legs apart, arms crossed over chest",
-                "strong stance, legs apart, fists clenched",
-                "fighting stance, legs apart, fists raised"
-              ]
+                "arms crossed across the lower torso",
+                "fists closed beside the hips, elbows bent",
+                "both hands resting firmly at the waist",
+                "forearms held beside the torso, elbows bent",
+                "hands clasped in front of the torso"
+              ],
+              "scale": 0.8
             },
             "confident": {
               "variants": [
-                "confident stance, hands on hips",
-                "confident pose, one hand on hip, leaning back slightly",
-                "arms crossed, leaning back, relaxed confident stance"
-              ]
+                "weight resting on one leg, one hand on hip",
+                "arms folded, shoulders relaxed",
+                "one hand resting at the waist, torso upright",
+                "one arm bent, hand resting at the waist",
+                "one forearm resting across the abdomen"
+              ],
+              "scale": 0.8
             },
             "graceful": {
               "variants": [
-                "graceful pose, weight on one leg, hand on hip, head slightly tilted",
-                "graceful pose, weight on one leg, hand on chest, head tilted",
-                "elegant pose, weight on one leg, hand touching her hair"
-              ]
+                "gentle torso curve, one hand resting at the hip",
+                "one arm extended softly, wrist relaxed, other arm lowered",
+                "one hand resting lightly at the upper chest",
+                "one arm raised with a relaxed elbow, gentle torso curve",
+                "shoulders relaxed, hands lowered and open"
+              ],
+              "scale": 0.8
             },
             "sensual": {
               "variants": [
-                "sensual pose, arched back, hand running through hair",
-                "sensual pose, arched back, looking back over the shoulder",
-                "sensual pose, arms raised above head, arched back, stretching",
-                "sensual pose, hand on thigh, hip pushed to the side, head tilted"
-              ]
+                "gentle back arch, hip shifted to one side, one hand on thigh",
+                "both arms raised, torso gently arched",
+                "one arm bent with the hand behind the head, hip shifted to one side",
+                "torso angled, shoulders turned, one arm lowered",
+                "one hand resting at the waist, slight back arch",
+                "leaning forward slightly, hips tilted, one hand at waist"
+              ],
+              "scale": 0.8
             }
           },
           "men": {
             "powerful": {
               "variants": [
-                "wide powerful stance, legs apart, arms crossed over chest, squared shoulders",
-                "strong stance, legs apart, fists clenched, chest out",
-                "fighting stance, fists raised, legs apart"
-              ]
+                "arms folded firmly across the torso",
+                "feet apart, fists clenched, elbows bent near the waist",
+                "both hands braced at the hips, torso upright",
+                "one arm held beside the torso, the other bent",
+                "forearms crossed high on the torso"
+              ],
+              "scale": 0.8
             },
             "confident": {
               "variants": [
-                "confident stance, hands on hips, legs apart",
-                "arms crossed, leaning back, relaxed confident stance",
-                "confident pose, hand on chin, legs apart"
-              ]
+                "weight resting on one leg, one hand placed on hip",
+                "arms folded loosely, shoulders relaxed, torso upright",
+                "one hand resting at the waist, body facing forward",
+                "one hand holding the opposite wrist at the waist",
+                "one hand resting on the opposite forearm"
+              ],
+              "scale": 0.8
             },
             "graceful": {
               "variants": [
-                "relaxed pose, weight on one leg, hand on chin",
-                "relaxed elegant pose, weight on one leg, hand on chest",
-                "relaxed pose, standing on one leg, one arm behind head"
-              ]
+                "shoulders relaxed, one hand resting at the hip",
+                "one arm curved outward, wrist relaxed, opposite arm lowered",
+                "one hand resting loosely over the sternum",
+                "one elbow lifted outward, forearm angled upward, torso softly curved",
+                "hands relaxed, one arm slightly forward"
+              ],
+              "scale": 0.8
             },
             "sensual": {
               "variants": [
-                "sensual pose, both arms behind head, leaning back",
-                "sensual pose, one arm behind head, back arched",
-                "sensual pose, arms raised, stretching",
-                "sensual pose, hand on stomach, leaning back"
-              ]
+                "gentle back arch, one hand at waist",
+                "both hands behind the head, torso extended",
+                "one hand on the abdomen, torso leaning back",
+                "torso angled, shoulders rotated, one arm lowered",
+                "one arm extended upward, torso gently arched",
+                "leaning forward, one hand at hip"
+              ],
+              "scale": 0.8
             }
           },
           "any": {
-            "powerful": "wide powerful stance, legs apart, arms crossed",
-            "confident": "confident stance, hands on hips",
-            "graceful": "graceful pose, weight on one leg, head slightly tilted",
-            "sensual": "sensual pose, arched back, arms raised"
+            "powerful": {
+              "variants": [
+                "wide stance, arms crossed in front of the torso",
+                "feet apart, fists clenched, shoulders squared"
+              ],
+              "scale": 0.8
+            },
+            "confident": {
+              "variants": [
+                "weight on one leg, one hand on hip",
+                "arms folded, torso upright, shoulders relaxed"
+              ],
+              "scale": 0.8
+            },
+            "graceful": {
+              "variants": [
+                "gentle torso curve, one arm extended softly",
+                "shoulders relaxed, hands lowered and open"
+              ],
+              "scale": 0.8
+            },
+            "sensual": {
+              "variants": [
+                "gentle back arch, arms raised",
+                "torso angled, shoulders turned, one hand at the hip"
+              ],
+              "scale": 0.8
+            }
           }
         }
       },
       "by_scene": true,
-      "mixed_scene": "off"
+      "mixed_scene": "off",
+      "area": 0.55,
+      "mask_words": [
+        "torso",
+        "shoulders",
+        "arms",
+        "hands",
+        "elbows",
+        "hips",
+        "legs",
+        "thighs"
+      ],
+      "fuse": "pose-mechanics",
+      "direct": true
+    },
+    {
+      "key": "posture",
+      "label": "Posture",
+      "phase": "pose",
+      "scope": "global",
+      "keep_face": true,
+      "step_gain": {
+        "default": 1.0
+      },
+      "below": [
+        "standing",
+        "leaning"
+      ],
+      "levels": [
+        "sitting",
+        "kneeling",
+        "lying",
+        "side-lying",
+        "supine",
+        "prone",
+        "reclining",
+        "all-fours",
+        "one-knee"
+      ],
+      "concepts": {
+        "anime": {
+          "standing": {
+            "variants": [
+              "standing upright, balanced stance",
+              "standing with weight settled on one leg"
+            ]
+          },
+          "leaning": {
+            "variants": [
+              "standing with the torso inclined forward",
+              "standing with the upper body angled backward"
+            ]
+          },
+          "sitting": {
+            "variants": [
+              "sitting upright with the torso supported",
+              "sitting with the legs folded to one side",
+              "sitting with knees bent and feet grounded"
+            ]
+          },
+          "kneeling": {
+            "variants": [
+              "kneeling upright on both knees",
+              "kneeling with hips resting toward the heels"
+            ]
+          },
+          "lying": {
+            "variants": [
+              "lying down in a relaxed full-body pose",
+              "lying with the torso and legs extended"
+            ]
+          },
+          "side-lying": {
+            "variants": [
+              "lying on one side, shoulders and hips stacked, legs aligned",
+              "side-lying with the upper torso slightly turned toward the viewer"
+            ]
+          },
+          "supine": {
+            "variants": [
+              "lying on the back, face upward, shoulders and back supported",
+              "supine full-body pose, chest facing upward"
+            ]
+          },
+          "prone": {
+            "variants": [
+              "lying on the stomach, chest supported by the forearms",
+              "prone position, torso facing downward, legs extended"
+            ]
+          },
+          "reclining": {
+            "variants": [
+              "reclining with the upper body propped on one arm",
+              "semi-reclined with the torso angled backward and legs supported"
+            ]
+          },
+          "all-fours": {
+            "variants": [
+              "on hands and knees, weight supported by both arms and knees",
+              "all-fours position with the torso held level and hips above the knees"
+            ]
+          },
+          "one-knee": {
+            "variants": [
+              "half-kneeling, one knee grounded and the opposite foot planted",
+              "one-knee lunge, front foot planted and rear knee lowered"
+            ]
+          }
+        },
+        "realistic": {
+          "standing": {
+            "variants": [
+              "standing upright with a balanced full-body stance",
+              "standing naturally with weight shifted onto one leg"
+            ]
+          },
+          "leaning": {
+            "variants": [
+              "standing with the torso inclined forward",
+              "standing with the upper body angled backward in a relaxed lean"
+            ]
+          },
+          "sitting": {
+            "variants": [
+              "sitting upright with the torso supported",
+              "sitting with the legs folded to one side",
+              "sitting with knees bent and feet grounded"
+            ]
+          },
+          "kneeling": {
+            "variants": [
+              "kneeling upright on both knees",
+              "kneeling with the hips resting toward the heels"
+            ]
+          },
+          "lying": {
+            "variants": [
+              "lying down in a relaxed full-body position",
+              "lying with the torso and legs extended"
+            ]
+          },
+          "side-lying": {
+            "variants": [
+              "lying on one side with the shoulders and hips stacked and legs aligned",
+              "side-lying with the upper torso slightly turned toward the camera"
+            ]
+          },
+          "supine": {
+            "variants": [
+              "lying on the back, face upward, with shoulders and back supported",
+              "supine full-body position with the chest facing upward"
+            ]
+          },
+          "prone": {
+            "variants": [
+              "lying on the stomach with the chest supported by the forearms",
+              "prone position with the torso facing downward and legs extended"
+            ]
+          },
+          "reclining": {
+            "variants": [
+              "reclining with the upper body propped on one arm",
+              "semi-reclined with the torso angled backward and the legs supported"
+            ]
+          },
+          "all-fours": {
+            "variants": [
+              "on hands and knees with weight supported by both arms and knees",
+              "all-fours position with the torso level and hips above the knees"
+            ]
+          },
+          "one-knee": {
+            "variants": [
+              "half-kneeling with one knee grounded and the opposite foot planted",
+              "one-knee lunge with the front foot planted and rear knee lowered"
+            ]
+          }
+        }
+      },
+      "ui": "dropdown",
+      "aliases": {
+        "side lying": 4,
+        "lying on side": 4,
+        "side-reclining": 4,
+        "lying on back": 5,
+        "on back": 5,
+        "face-up": 5,
+        "lying on stomach": 6,
+        "on stomach": 6,
+        "face-down": 6,
+        "reclined": 7,
+        "propped recline": 7,
+        "all fours": 8,
+        "hands-and-knees": 8,
+        "hands and knees": 8,
+        "on one knee": 9,
+        "half-kneeling": 9,
+        "one knee": 9
+      },
+      "direct": true,
+      "fuse": "pose-frame"
+    },
+    {
+      "key": "camera-shot",
+      "label": "Camera shot",
+      "phase": "pose",
+      "scope": "global",
+      "keep_face": true,
+      "step_gain": {
+        "default": 1.0
+      },
+      "below": [
+        "close-up",
+        "upper-body",
+        "medium"
+      ],
+      "levels": [
+        "mid-thigh",
+        "knee-up",
+        "full-body",
+        "wide-shot"
+      ],
+      "aliases": {
+        "face": -3,
+        "portrait": -3,
+        "bust": -2,
+        "waist-up": -1,
+        "knees": 2,
+        "full": 3,
+        "far": 4,
+        "wide": 4,
+        "cowboy": 1
+      },
+      "skip_regions": {
+        "close-up": [
+          "chest",
+          "upper-body",
+          "torso-width",
+          "belly",
+          "build",
+          "groin",
+          "penis",
+          "testicles",
+          "vulva",
+          "rear",
+          "legs"
+        ],
+        "upper-body": [
+          "torso-width",
+          "belly",
+          "groin",
+          "penis",
+          "testicles",
+          "vulva",
+          "rear",
+          "legs"
+        ],
+        "medium": [
+          "groin",
+          "penis",
+          "testicles",
+          "vulva",
+          "rear",
+          "legs"
+        ]
+      },
+      "skip_sliders": {
+        "close-up": [
+          "stretch-marks",
+          "cellulite"
+        ],
+        "upper-body": [
+          "stretch-marks",
+          "cellulite"
+        ]
+      },
+      "concepts": {
+        "anime": {
+          "close-up": "close-up, portrait, face focus",
+          "upper-body": "upper body, bust shot",
+          "medium": "medium shot, waist up",
+          "knee-up": "knees up, thighs, legs",
+          "full-body": "full body, feet",
+          "wide-shot": "wide full-body framing, distant full figure",
+          "mid-thigh": "mid-thigh shot"
+        },
+        "realistic": {
+          "close-up": "close-up portrait framing focused on face, head and neck",
+          "upper-body": "upper body bust shot, framed from chest and shoulders up",
+          "medium": "medium shot, framed from the waist up",
+          "knee-up": "three-quarter knee-up shot, framed from the knees up showing thighs",
+          "full-body": "full body shot, entire figure visible from head to toe",
+          "wide-shot": "wide full-body framing, distant full figure, ample space around the subject",
+          "mid-thigh": "mid-thigh shot, framed from mid-thigh upward"
+        }
+      },
+      "ui": "dropdown",
+      "fuse": "pose-frame",
+      "direct": true
     },
     {
       "key": "camera-height",
@@ -2493,24 +3000,180 @@
       "concepts": {
         "anime": {
           "high above": {
-            "text": "from above",
+            "variants": [
+              "from above, overhead shot, looking down",
+              "from above, bird's-eye view, top-down"
+            ],
             "scale": 1.3
           },
-          "above": "from above",
-          "below": "from below",
+          "above": {
+            "variants": [
+              "from above, high angle",
+              "slightly from above, looking down"
+            ]
+          },
+          "below": {
+            "variants": [
+              "from below, low angle",
+              "slightly from below, looking up"
+            ]
+          },
           "low below": {
-            "text": "from below",
+            "variants": [
+              "from below, worm's-eye view, looking up",
+              "extreme low angle, from below, foreshortening"
+            ],
             "scale": 1.3
           }
         },
         "realistic": {
-          "high above": "high angle shot from far above, bird's eye view",
-          "above": "slightly high angle shot from above",
-          "below": "low angle shot from below",
-          "low below": "extreme low angle shot from far below, worm's eye view"
+          "high above": {
+            "variants": [
+              "extreme high angle shot from far above, bird's-eye overhead view",
+              "top-down overhead camera angle looking steeply down at subject"
+            ]
+          },
+          "above": {
+            "variants": [
+              "high angle shot looking down from above eye level",
+              "elevated camera angle slightly above subject"
+            ]
+          },
+          "below": {
+            "variants": [
+              "low angle shot looking up from below eye level",
+              "slightly low camera angle looking upward at subject"
+            ]
+          },
+          "low below": {
+            "variants": [
+              "extreme low angle shot from far below, dramatic worm's-eye view",
+              "ground-level upward camera angle looking steeply up"
+            ]
+          }
         }
       },
-      "keep_face": true
+      "keep_face": true,
+      "fuse": "pose-frame",
+      "direct": true
+    },
+    {
+      "key": "camera-angle",
+      "label": "Viewpoint",
+      "phase": "pose",
+      "scope": "global",
+      "keep_face": false,
+      "step_gain": {
+        "default": 1.0
+      },
+      "below": [
+        "front",
+        "three-quarter",
+        "side"
+      ],
+      "levels": [
+        "over-shoulder",
+        "from-behind"
+      ],
+      "concepts": {
+        "anime": {
+          "front": {
+            "variants": [
+              "straight-on, front view, facing viewer",
+              "front view, symmetrical framing"
+            ]
+          },
+          "three-quarter": {
+            "variants": [
+              "three-quarter view, angled",
+              "three-quarter view, side-angled body"
+            ]
+          },
+          "side": {
+            "variants": [
+              "from side, profile",
+              "side view, lateral angle"
+            ]
+          },
+          "over-shoulder": {
+            "variants": [
+              "over-the-shoulder, looking back",
+              "from behind, over shoulder, three-quarter back view"
+            ]
+          },
+          "from-behind": {
+            "variants": [
+              "from behind, back view",
+              "from behind, rear view, back"
+            ]
+          }
+        },
+        "realistic": {
+          "front": {
+            "variants": [
+              "straight-on front view, camera directly facing subject",
+              "frontal camera angle, direct symmetrical perspective"
+            ]
+          },
+          "three-quarter": {
+            "variants": [
+              "three-quarter camera angle, subject turned 45 degrees to lens",
+              "angled three-quarter perspective showing depth and dimension"
+            ]
+          },
+          "side": {
+            "variants": [
+              "side profile view, camera perpendicular to subject",
+              "lateral side-on camera angle, full side silhouette"
+            ]
+          },
+          "over-shoulder": {
+            "variants": [
+              "over-the-shoulder camera angle, framing past the shoulder",
+              "three-quarter rear angle looking past the shoulder toward subject"
+            ]
+          },
+          "from-behind": {
+            "variants": [
+              "camera positioned behind subject, full rear back view",
+              "shot from behind, back-facing perspective"
+            ]
+          }
+        }
+      },
+      "ui": "dropdown",
+      "direct": true,
+      "fuse": "pose-view"
+    },
+    {
+      "key": "camera-roll",
+      "label": "Camera roll",
+      "phase": "pose",
+      "below": [],
+      "levels": [
+        "dutch-tilt"
+      ],
+      "who": null,
+      "ui": "dropdown",
+      "scope": "global",
+      "keep_face": true,
+      "step_gain": {
+        "default": 1.0
+      },
+      "note": "Tilts the frame; it does not change the subject viewpoint.",
+      "concepts": {
+        "anime": {
+          "dutch-tilt": "tilted horizon, diagonal frame"
+        },
+        "realistic": {
+          "dutch-tilt": "tilted horizon, diagonal frame, slight camera roll"
+        }
+      },
+      "aliases": {
+        "dutch-angle": 1
+      },
+      "fuse": "pose-frame",
+      "direct": true
     },
     {
       "key": "head-turn",
@@ -2538,7 +3201,537 @@
           "three-quarter": "three-quarter view, head turned to the side",
           "away": "looking away, head turned away, profile view"
         }
-      }
+      },
+      "fuse": "pose-view",
+      "direct": true
+    },
+    {
+      "key": "lighting-direction",
+      "label": "Subject light direction",
+      "phase": "lighting",
+      "ui": "dropdown",
+      "below": [
+        "front",
+        "three-quarter"
+      ],
+      "levels": [
+        "side",
+        "back",
+        "overhead"
+      ],
+      "concepts": {
+        "realistic": {
+          "front": {
+            "text": "front-lit face and body, balanced frontal illumination across hair, natural form shading",
+            "scale": 0.48
+          },
+          "three-quarter": {
+            "text": "three-quarter key illumination across face and body, gentle form shadows on hair",
+            "scale": 0.5
+          },
+          "side": {
+            "text": "side-lit face and body, directional illumination defining facial and body planes, controlled highlights on hair",
+            "scale": 0.5
+          },
+          "back": {
+            "text": "backlit subject, light tracing hair, shoulders, body silhouette, face remains softly readable",
+            "scale": 0.48
+          },
+          "overhead": {
+            "text": "overhead illumination across face, body, hair, natural downward form shadows",
+            "scale": 0.48
+          }
+        },
+        "anime": {
+          "front": {
+            "text": "front lighting, evenly lit face, body, hair, soft form shading",
+            "scale": 0.48
+          },
+          "three-quarter": {
+            "text": "three-quarter lighting on face and body, gentle shadows on hair",
+            "scale": 0.5
+          },
+          "side": {
+            "text": "side lighting on face and body, clear light and shadow across hair",
+            "scale": 0.5
+          },
+          "back": {
+            "text": "back lighting outlining hair, shoulders, body, face remains readable",
+            "scale": 0.48
+          },
+          "overhead": {
+            "text": "overhead lighting on face, body, hair, natural downward shadows",
+            "scale": 0.48
+          }
+        }
+      },
+      "area": 0.42,
+      "mask_words": [
+        "face",
+        "body",
+        "hair",
+        "subject"
+      ],
+      "face": "features",
+      "note": "Directional lighting is a visual bias, not a physical light rig; it does not add lamps or windows.",
+      "direct": true,
+      "step_gain": {
+        "1": 0.8,
+        "2": 0.9,
+        "3": 1.0
+      },
+      "fuse": "lighting-subject"
+    },
+    {
+      "key": "lighting-softness",
+      "label": "Light softness",
+      "phase": "lighting",
+      "below": [
+        "very soft",
+        "diffused"
+      ],
+      "levels": [
+        "defined",
+        "hard"
+      ],
+      "concepts": {
+        "realistic": {
+          "very soft": {
+            "text": "very soft broad illumination across face and body, gradual shadow transitions on hair",
+            "scale": 0.42
+          },
+          "diffused": {
+            "text": "diffused light across face and body, soft-edged shadows on hair",
+            "scale": 0.46
+          },
+          "defined": {
+            "text": "directional light across face and body, moderately defined shadow edges on hair",
+            "scale": 0.48
+          },
+          "hard": {
+            "text": "hard directional illumination across face and body, crisp shadow boundaries on hair",
+            "scale": 0.46
+          }
+        },
+        "anime": {
+          "very soft": {
+            "text": "very soft lighting on face and body, smooth shading on hair",
+            "scale": 0.42
+          },
+          "diffused": {
+            "text": "diffused lighting on face and body, soft shadows on hair",
+            "scale": 0.46
+          },
+          "defined": {
+            "text": "defined directional lighting on face and body, clear shadows on hair",
+            "scale": 0.48
+          },
+          "hard": {
+            "text": "hard lighting on face and body, sharp shadow edges on hair",
+            "scale": 0.46
+          }
+        }
+      },
+      "area": 0.42,
+      "mask_words": [
+        "face",
+        "body",
+        "hair",
+        "subject"
+      ],
+      "face": "features",
+      "fuse": "lighting-subject",
+      "direct": true
+    },
+    {
+      "key": "shadow-depth",
+      "label": "Subject shadow depth",
+      "phase": "lighting",
+      "below": [
+        "minimal",
+        "soft"
+      ],
+      "levels": [
+        "defined",
+        "deep"
+      ],
+      "concepts": {
+        "realistic": {
+          "minimal": {
+            "text": "minimal form shadows on face and body, open highlights across hair",
+            "scale": 0.42
+          },
+          "soft": {
+            "text": "soft natural form shadows across face and body, gentle shading on hair",
+            "scale": 0.46
+          },
+          "defined": {
+            "text": "defined form shadows shaping face and body, clear tonal modeling on hair",
+            "scale": 0.5
+          },
+          "deep": {
+            "text": "deep controlled shadows shaping face and body, strong tonal separation on hair",
+            "scale": 0.48
+          }
+        },
+        "anime": {
+          "minimal": {
+            "text": "minimal shadows on face and body, light shading on hair",
+            "scale": 0.42
+          },
+          "soft": {
+            "text": "soft shadows on face and body, gentle shading on hair",
+            "scale": 0.46
+          },
+          "defined": {
+            "text": "defined shadows shaping face and body, clear shading on hair",
+            "scale": 0.5
+          },
+          "deep": {
+            "text": "deep dramatic shadows on face and body, strong shading on hair",
+            "scale": 0.48
+          }
+        }
+      },
+      "area": 0.42,
+      "mask_words": [
+        "face",
+        "body",
+        "hair",
+        "subject"
+      ],
+      "face": "features",
+      "fuse": "lighting-subject",
+      "direct": true
+    },
+    {
+      "key": "rim-light",
+      "label": "Rim light",
+      "phase": "lighting",
+      "below": [],
+      "levels": [
+        "subtle",
+        "clear",
+        "pronounced"
+      ],
+      "concepts": {
+        "realistic": {
+          "subtle": {
+            "text": "subtle rim illumination along hair, shoulders, body edges",
+            "scale": 0.38
+          },
+          "clear": {
+            "text": "clear rim light tracing hair, shoulders, body silhouette",
+            "scale": 0.4
+          },
+          "pronounced": {
+            "text": "pronounced but controlled rim lighting outlining hair, shoulders, body",
+            "scale": 0.38
+          }
+        },
+        "anime": {
+          "subtle": {
+            "text": "subtle rim light along hair, shoulders, body edges",
+            "scale": 0.38
+          },
+          "clear": {
+            "text": "clear rim lighting outlining hair, shoulders, body",
+            "scale": 0.4
+          },
+          "pronounced": {
+            "text": "pronounced rim light around hair, shoulders, body silhouette",
+            "scale": 0.38
+          }
+        }
+      },
+      "area": 0.36,
+      "mask_words": [
+        "hair",
+        "shoulders",
+        "body",
+        "subject"
+      ],
+      "face": "features",
+      "step_gain": {
+        "1": 0.65,
+        "2": 0.8,
+        "3": 0.9
+      },
+      "fuse": "lighting-subject",
+      "direct": true
+    },
+    {
+      "key": "subject-light-temperature",
+      "label": "Subject light temperature",
+      "phase": "lighting",
+      "ui": "dropdown",
+      "below": [
+        "warm"
+      ],
+      "levels": [
+        "cool"
+      ],
+      "concepts": {
+        "realistic": {
+          "warm": {
+            "text": "warm key-light color across face, body, hair, restrained golden highlights",
+            "scale": 0.36
+          },
+          "cool": {
+            "text": "cool key-light color across face, body, hair, restrained cool highlights",
+            "scale": 0.36
+          }
+        },
+        "anime": {
+          "warm": {
+            "text": "warm key light on face, body, hair, soft golden highlights",
+            "scale": 0.36
+          },
+          "cool": {
+            "text": "cool key light on face, body, hair, soft cool highlights",
+            "scale": 0.36
+          }
+        }
+      },
+      "area": 0.4,
+      "mask_words": [
+        "face",
+        "body",
+        "hair",
+        "subject"
+      ],
+      "face": "features",
+      "direct": true,
+      "aliases": {
+        "balanced": 0
+      },
+      "fuse": "lighting-subject"
+    },
+    {
+      "key": "ambient-illumination",
+      "label": "Ambient illumination",
+      "phase": "lighting",
+      "below": [
+        "very dim",
+        "dim"
+      ],
+      "levels": [
+        "bright",
+        "very bright"
+      ],
+      "concepts": {
+        "realistic": {
+          "very dim": {
+            "text": "very dim ambient illumination across the background, surroundings and environment, visible low-light detail",
+            "scale": 0.4
+          },
+          "dim": {
+            "text": "dim ambient illumination across the background, surroundings and environment, restrained background brightness",
+            "scale": 0.42
+          },
+          "bright": {
+            "text": "bright ambient illumination across the background, surroundings and environment, lifted shadow detail",
+            "scale": 0.42
+          },
+          "very bright": {
+            "text": "very bright ambient illumination across the background, surroundings and environment, evenly readable surroundings",
+            "scale": 0.4
+          }
+        },
+        "anime": {
+          "very dim": {
+            "text": "very dim ambient light across background, surroundings and environment, low background brightness",
+            "scale": 0.4
+          },
+          "dim": {
+            "text": "dim ambient light across background, surroundings and environment",
+            "scale": 0.42
+          },
+          "bright": {
+            "text": "bright ambient light across background, surroundings and environment, lifted background shadows",
+            "scale": 0.42
+          },
+          "very bright": {
+            "text": "very bright ambient light across background, surroundings and environment, even background illumination",
+            "scale": 0.4
+          }
+        }
+      },
+      "area": 0.58,
+      "mask_words": [
+        "background",
+        "surroundings",
+        "environment"
+      ],
+      "fuse": "lighting-environment",
+      "direct": true
+    },
+    {
+      "key": "environment-contrast",
+      "label": "Environment contrast",
+      "phase": "lighting",
+      "below": [
+        "very low",
+        "low"
+      ],
+      "levels": [
+        "high",
+        "very high"
+      ],
+      "concepts": {
+        "realistic": {
+          "very low": {
+            "text": "low tonal contrast across the background, surroundings and environment, gentle value transitions",
+            "scale": 0.4
+          },
+          "low": {
+            "text": "soft environmental contrast across the background and surroundings, gradual tonal separation",
+            "scale": 0.42
+          },
+          "high": {
+            "text": "defined tonal contrast across the background and environment, clear light-dark separation",
+            "scale": 0.44
+          },
+          "very high": {
+            "text": "high environmental contrast across the background and surroundings, strong but readable light-dark separation",
+            "scale": 0.42
+          }
+        },
+        "anime": {
+          "very low": {
+            "text": "low contrast across background, surroundings and environment, gentle tonal transitions",
+            "scale": 0.4
+          },
+          "low": {
+            "text": "soft tonal contrast across background and surroundings",
+            "scale": 0.42
+          },
+          "high": {
+            "text": "defined contrast across background and environment, clear light and shadow areas",
+            "scale": 0.44
+          },
+          "very high": {
+            "text": "high contrast across background and surroundings, distinct light and dark areas",
+            "scale": 0.42
+          }
+        }
+      },
+      "area": 0.58,
+      "mask_words": [
+        "background",
+        "surroundings",
+        "environment"
+      ],
+      "aliases": {
+        "soft": -1,
+        "defined": 1
+      },
+      "fuse": "lighting-environment",
+      "direct": true
+    },
+    {
+      "key": "color-temperature",
+      "label": "Environment color temperature",
+      "phase": "lighting",
+      "ui": "dropdown",
+      "below": [
+        "warm"
+      ],
+      "levels": [
+        "cool"
+      ],
+      "concepts": {
+        "realistic": {
+          "warm": {
+            "text": "warm color temperature across the environment, background and surroundings, restrained amber-neutral ambience",
+            "scale": 0.38
+          },
+          "cool": {
+            "text": "cool color temperature across the environment, background and surroundings, restrained blue-neutral ambience",
+            "scale": 0.38
+          }
+        },
+        "anime": {
+          "warm": {
+            "text": "warm ambient color across environment, background and surroundings, soft amber tone",
+            "scale": 0.38
+          },
+          "cool": {
+            "text": "cool ambient color across environment, background and surroundings, soft blue tone",
+            "scale": 0.38
+          }
+        }
+      },
+      "area": 0.58,
+      "mask_words": [
+        "background",
+        "surroundings",
+        "environment"
+      ],
+      "direct": true,
+      "aliases": {
+        "balanced": 0
+      },
+      "fuse": "lighting-environment"
+    },
+    {
+      "key": "background-shadow",
+      "label": "Background shadow softness",
+      "phase": "lighting",
+      "below": [
+        "very soft",
+        "soft"
+      ],
+      "levels": [
+        "defined",
+        "crisp"
+      ],
+      "concepts": {
+        "realistic": {
+          "very soft": {
+            "text": "very soft shadows across the background, surroundings and environment, broad feathered shadow edges",
+            "scale": 0.38
+          },
+          "soft": {
+            "text": "soft background shadows across surroundings and environment, gradual shadow edges",
+            "scale": 0.4
+          },
+          "defined": {
+            "text": "defined shadows across the background and environment, visible shadow shapes with natural edges",
+            "scale": 0.42
+          },
+          "crisp": {
+            "text": "crisp shadow edges across the background, surroundings and environment, controlled shadow shapes",
+            "scale": 0.4
+          }
+        },
+        "anime": {
+          "very soft": {
+            "text": "very soft shadows across background, surroundings and environment, feathered edges",
+            "scale": 0.38
+          },
+          "soft": {
+            "text": "soft shadows across background and environment, gentle edges",
+            "scale": 0.4
+          },
+          "defined": {
+            "text": "defined shadows across background and environment, clear shadow shapes",
+            "scale": 0.42
+          },
+          "crisp": {
+            "text": "crisp shadow edges across background, surroundings and environment",
+            "scale": 0.4
+          }
+        }
+      },
+      "area": 0.58,
+      "mask_words": [
+        "background",
+        "surroundings",
+        "environment"
+      ],
+      "fuse": "lighting-environment",
+      "direct": true
     },
     {
       "key": "facial-hair",
@@ -2645,7 +3838,7 @@
       "label": "Cum",
       "phase": "detail",
       "who": "Everyone",
-      "area": 0.5,
+      "area": 0.4,
       "below": [
         "none",
         "less"
@@ -2679,13 +3872,19 @@
             "scale": 1.3
           },
           "less": {
-            "text": "semen",
+            "text": "trace of semen",
             "direction": "away"
           },
-          "some": "semen, cum dripping",
-          "a lot": "excessive cum, thick ropes of semen on body, dripping cum",
+          "some": {
+            "text": "small amount of semen, a few irregular droplets",
+            "scale": 0.85
+          },
+          "a lot": {
+            "text": "visible semen deposits, multiple irregular droplets, short uneven trails",
+            "scale": 0.75
+          },
           "cap": {
-            "text": "pool of semen",
+            "text": "excessive semen, large semen pools, thick semen ropes, semen covering the body",
             "direction": "away"
           }
         }
@@ -2732,11 +3931,17 @@
         "realistic": {
           "dry": "dry penis",
           "less": {
-            "text": "wet glistening penis",
+            "text": "slightly moist penile shaft, subtle surface sheen",
             "direction": "away"
           },
-          "wet": "wet glistening penis shaft",
-          "dripping": "dripping wet penis, glistening shaft covered in fluid"
+          "wet": {
+            "text": "thin translucent moisture film on the penile shaft, subtle localized highlights",
+            "scale": 0.9
+          },
+          "dripping": {
+            "text": "small clear moisture droplets on the penile shaft, short irregular trails",
+            "scale": 0.85
+          }
         }
       },
       "fuse": "penis",
@@ -2748,7 +3953,7 @@
     },
     {
       "key": "anus-wetness",
-      "label": "Anus wetness",
+      "label": "Anal lubrication",
       "phase": "detail",
       "who": "Everyone",
       "area": 0.1,
@@ -2776,13 +3981,19 @@
           "dripping": "lube, anal fluid"
         },
         "realistic": {
-          "dry": "dry anus",
+          "dry": "dry anal skin",
           "less": {
-            "text": "wet glistening anus",
+            "text": "light lubrication around the anal opening, faint surface sheen",
             "direction": "away"
           },
-          "wet": "wet glistening anus, lube",
-          "dripping": "dripping wet anus, glistening with lube"
+          "wet": {
+            "text": "thin even layer of lubricant around the anal opening, subtle surface highlights",
+            "scale": 0.85
+          },
+          "dripping": {
+            "text": "visible localized lubricant around the anal opening, small pooled areas, irregular highlights",
+            "scale": 0.8
+          }
         }
       },
       "wait_for": [
@@ -2834,7 +4045,7 @@
     },
     {
       "key": "nipple-color",
-      "label": "Nipple melanin",
+      "label": "Nipple & areola tone",
       "phase": "detail",
       "who": "Everyone",
       "area": 0.1,
@@ -3013,8 +4224,8 @@
         "fewer"
       ],
       "levels": [
-        "small",
-        "large"
+        "some",
+        "many"
       ],
       "concepts": {
         "anime": {
@@ -3027,11 +4238,11 @@
             "text": "birthmark",
             "direction": "away"
           },
-          "small": {
+          "some": {
             "text": "birthmark",
             "scale": 0.7
           },
-          "large": {
+          "many": {
             "text": "birthmark",
             "scale": 1.3
           }
@@ -3046,8 +4257,8 @@
             "text": "birthmark",
             "direction": "away"
           },
-          "small": "small birthmark on skin",
-          "large": "large birthmark on skin, port-wine stain"
+          "some": "some visible birthmarks",
+          "many": "many visible birthmarks"
         }
       },
       "phase": "detail",
@@ -3058,7 +4269,11 @@
       "wait_for": [
         "*"
       ],
-      "spots": true
+      "spots": true,
+      "aliases": {
+        "small": 1,
+        "large": 2
+      }
     },
     {
       "key": "freckles",
@@ -3235,11 +4450,11 @@
       ],
       "below": [
         "none",
-        "fewer"
+        "slight"
       ],
       "levels": [
-        "some",
-        "visible"
+        "noticeable",
+        "pronounced"
       ],
       "concepts": {
         "anime": {},
@@ -3249,16 +4464,16 @@
             "direction": "away",
             "scale": 1.3
           },
-          "fewer": {
-            "text": "cellulite",
-            "direction": "away"
-          },
-          "some": "slight cellulite on thighs",
-          "visible": "visible cellulite on thighs and buttocks, dimpled skin",
           "cap": {
             "text": "severe cellulite",
             "direction": "away"
-          }
+          },
+          "pronounced": "visible cellulite on thighs and buttocks, dimpled skin",
+          "slight": {
+            "text": "cellulite",
+            "direction": "away"
+          },
+          "noticeable": "slight cellulite on thighs"
         },
         "stylized": {
           "none": {
@@ -3266,17 +4481,23 @@
             "direction": "away",
             "scale": 1.3
           },
-          "fewer": {
-            "text": "cellulite",
-            "direction": "away"
-          },
-          "some": "slight cellulite on thighs",
-          "visible": "cellulite on thighs and buttocks",
           "cap": {
             "text": "severe cellulite",
             "direction": "away"
-          }
+          },
+          "pronounced": "cellulite on thighs and buttocks",
+          "slight": {
+            "text": "cellulite",
+            "direction": "away"
+          },
+          "noticeable": "slight cellulite on thighs"
         }
+      },
+      "aliases": {
+        "fewer": -1,
+        "some": 1,
+        "visible": 2,
+        "subtle": 1
       }
     }
   ],
@@ -3456,23 +4677,135 @@
     },
     {
       "sliders": [
-        "pose-energy",
-        "pose-style"
+        "camera-angle",
+        "head-turn"
       ],
-      "signs": [
+      "steps": [
         [
-          -1,
-          1
+          "from-behind",
+          "at viewer"
         ],
         [
-          -1,
-          -1
+          "from-behind",
+          "toward"
+        ],
+        [
+          "front",
+          "away"
+        ]
+      ]
+    },
+    {
+      "sliders": [
+        "posture",
+        "pose-style"
+      ],
+      "steps": [
+        [
+          "kneeling",
+          "powerful"
+        ],
+        [
+          "kneeling",
+          "confident"
+        ],
+        [
+          "kneeling",
+          "graceful"
+        ],
+        [
+          "lying",
+          "powerful"
+        ],
+        [
+          "lying",
+          "confident"
+        ],
+        [
+          "lying",
+          "graceful"
+        ],
+        [
+          "side-lying",
+          "powerful"
+        ],
+        [
+          "side-lying",
+          "confident"
+        ],
+        [
+          "side-lying",
+          "graceful"
+        ],
+        [
+          "supine",
+          "powerful"
+        ],
+        [
+          "supine",
+          "confident"
+        ],
+        [
+          "supine",
+          "graceful"
+        ],
+        [
+          "prone",
+          "powerful"
+        ],
+        [
+          "prone",
+          "confident"
+        ],
+        [
+          "prone",
+          "graceful"
+        ],
+        [
+          "reclining",
+          "powerful"
+        ],
+        [
+          "reclining",
+          "confident"
+        ],
+        [
+          "reclining",
+          "graceful"
+        ]
+      ]
+    },
+    {
+      "sliders": [
+        "camera-shot",
+        "posture"
+      ],
+      "steps": [
+        [
+          "close-up",
+          "standing"
+        ],
+        [
+          "close-up",
+          "kneeling"
+        ],
+        [
+          "close-up",
+          "lying"
+        ],
+        [
+          "upper-body",
+          "standing"
+        ],
+        [
+          "upper-body",
+          "kneeling"
         ]
       ]
     }
   ],
   "stale_decay": 0.6,
-  "overlap_budget": 1.5,
+  "overlap_budget": 3.0,
   "nudity_lock": {
     "gain": 0.6,
     "phase": "shape",
@@ -3484,7 +4817,8 @@
   },
   "face_core_threshold": 0.65,
   "warn_time": 8.0,
-  "region_warn": 4,
   "overlap_warn": 0.01,
-  "edit_cap": 1.0
+  "edit_cap": 1.75,
+  "fuse_synergy": 0.08,
+  "fuse_synergy_cap": 1.35
 }
