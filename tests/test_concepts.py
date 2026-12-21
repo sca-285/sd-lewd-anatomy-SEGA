@@ -133,7 +133,7 @@ def test_who_in_mixed_scene_is_away_only():
 
 def test_masc_fem():
     p = K.plan(settings(masc_fem=-2), T, "realistic", "a man standing")
-    assert any(c.sign > 0 and "adam's apple" in c.text for c in p.concepts)
+    assert any(c.sign > 0 and "thick neck" in c.text for c in p.concepts)
     assert any(c.sign < 0 and "wide hips" in c.text for c in p.concepts)
     weak = K.plan(settings(masc_fem=-1), T, "realistic", "a man")
     assert max(c.scale for c in weak.concepts) < max(c.scale for c in p.concepts)
@@ -574,7 +574,7 @@ def test_realistic_fluid_concepts_are_restrained_and_profile_specific():
     for phrase in ("dripping wet", "glistening wet", "thick ropes of semen on body", "dripping cum",
                    "wet glistening penis shaft", "glistening with lube", "drenched in sweat, dripping sweat"):
         assert phrase not in joined, phrase
-    assert "thin translucent surface film" in joined
+    assert "thin translucent moisture layer" in joined
     assert "small irregular droplets" in joined
     assert "around the anal opening" in joined
     assert "short gravity-aligned sweat trails" in joined
@@ -1300,6 +1300,28 @@ def test_peak_active_avoids_unnecessary_rotation():
     assert K.effective_rotate(st, K.peak_active(p.concepts, st, T)) == 0
     assert not any("take turns" in n or "dropped" in n for n in p.notes), p.notes
 
+# Words a model draws as an object, a frame or a mark instead of reading them as a camera setting
+# or a body description: the engine appends concepts to the prompt, so every noun is "add this".
+OBJECT_WORDS = re.compile(
+    r"\b(camera|lens|frames?|framed|framing|portrait|bust|bird'?s|worm'?s|eye level|degrees|horizon|"
+    r"silhouette|beads?|golden|amber|porcelain|sun-kissed|beauty marks?|crow'?s feet|key[- ]light|"
+    r"rock hard|pot belly|six pack|v-taper|hourglass|film|ropes?|gesture|symmetrical)\b", re.I)
+
+
+def test_no_concept_text_names_a_stray_object():
+    def texts(o):
+        if isinstance(o, str):
+            yield o
+        elif isinstance(o, dict):
+            for k, v in o.items():
+                if k not in ("direction", "scale", "warmup", "ref", "unless"):
+                    yield from texts(v)
+        elif isinstance(o, list):
+            for v in o:
+                yield from texts(v)
+    bad = [(s["key"], t) for s in T["sliders"] for t in texts(s["concepts"]) if OBJECT_WORDS.search(t)]
+    assert not bad, bad
+
 
 if __name__ == "__main__":
     fails = 0
@@ -1326,3 +1348,4 @@ def test_renamed_levels_keep_legacy_infotext_aliases():
     }
     for key, (name, expected) in legacy.items():
         assert K.level_value(BY[key], name) == expected, (key, name)
+

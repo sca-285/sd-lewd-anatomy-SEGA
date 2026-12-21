@@ -257,6 +257,16 @@ relighting. It cannot calculate light from 3D geometry, guarantee that only the 
 new light source while preserving every other pixel. Lighting presets therefore avoid naming lamps, windows,
 flames or other fixtures; the prompt should describe any actual source that belongs in the scene.
 
+**No object words.** Each concept is appended to the prompt, so the model reads every noun in it as
+something to add to the picture. Concept texts therefore describe what the viewer sees of the body
+and never name the camera or the picture itself: no `camera`, `lens`, `frame` / `framing`,
+`portrait`, `bust`, `bird's-eye` / `worm's-eye`, `horizon`, `silhouette`, angles in degrees, and no
+words that are also objects (`golden`, `amber`, `porcelain`, `sweat beads`, `beauty mark`,
+`crow's feet`, `pot belly`, `six pack`, `rock hard`). Those drew cameras, gold picture frames, badges
+and tattoo-like marks. `test_no_concept_text_names_a_stray_object` keeps them out of every profile.
+Anime keeps established Danbooru tags (`cowboy shot`, `dutch angle`, `cleft of venus`), which the
+models learned as a framing or a body part.
+
 **Pose tab.** Checkpoints fall back on one stock composition: a neutral body pose, eye-level camera,
 and a straight gaze. Pose controls run in the **first 35 % of the schedule**, whatever Range start says
 (the composition is set there), but they do not all use the same mask:
@@ -509,7 +519,7 @@ in the tests). A UNet block another extension already replaced keeps that replac
 not recorded.
 
 Limits: the mask follows what the words attend to. **Masculine ↔ Feminine** names jaw and throat
-traits (`square jaw`, `soft jawline`, `adam's apple`), so its mask does include the jaw: that slider
+traits (`square jaw`, `soft jawline`, `thick neck`; Anime keeps the `adam's apple` tag), so its mask does include the jaw: that slider
 still changes the face, by design. In the very first steps the maps are blurry; keep Range start at
 0.15 or later.
 

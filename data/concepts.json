@@ -9,6 +9,7 @@
     "A step v computes at most three concepts: toward the entry of v, away from the entry of the opposite side's first step (-1 for +v, +1 for -v), and on the + side, away from 'cap' unless Allow exaggerated. Direct categorical selectors can opt out of counter-pushes.",
     "Pose tab (phase 'pose'): every Pose control runs in the first 35 % of the schedule whatever Range start says. Pose energy and Pose style use body-part attention masks; Posture, Camera shot, Camera height, Viewpoint, Camera roll and Head turn are whole-frame composition edits. Protect face applies to controls marked 'keep_face' (all except Viewpoint and Head turn). Never in the hires pass.",
     "keep_face (Pose energy, Pose style, Posture, Camera shot, Camera height and Camera roll): with Protect face on, the slider's edit is zeroed on the face like a body slider's, and the face mask is refreshed every step while it runs. Viewpoint and Head turn are not protected because they need to redraw the face.",
+    "Concept strings never name an object, the camera or the picture (camera, lens, frame, portrait, bust, bird's-eye, horizon, silhouette, golden, beads...): appended to the prompt, a noun is read as something to draw. test_no_concept_text_names_a_stray_object checks it.",
     "Anatomy concept strings avoid garment and whole-person names, because those drag a default outfit. Lighting concepts use separate subject/background anchors and do not name light fixtures.",
     "Pose energy and Pose style use restrained body-mechanics descriptions with body-part attention masks; Posture, Camera shot, Camera height, Viewpoint, Camera roll and Head turn are whole-frame composition controls.",
     "taper: each concept's edit fades to 0 over the last share of its window (no abrupt low-noise edits, which smear detail).",
@@ -668,7 +669,7 @@
             "ref": true
           },
           "defined": "abs, obliques",
-          "six-pack": "abs, six pack, obliques",
+          "six-pack": "abs, obliques, toned",
           "cap": {
             "text": "abs, muscular",
             "direction": "away"
@@ -681,7 +682,7 @@
             "ref": true
           },
           "defined": "defined abs",
-          "six-pack": "six pack abs, defined abs",
+          "six-pack": "deeply segmented abdominal muscles, defined abs",
           "cap": {
             "text": "extreme abs, exaggerated abs",
             "direction": "away"
@@ -697,7 +698,7 @@
             "ref": true
           },
           "defined": "defined abs",
-          "six-pack": "six pack abs",
+          "six-pack": "deeply segmented abs",
           "cap": {
             "text": "extreme abs",
             "direction": "away"
@@ -740,21 +741,21 @@
           "masculine": "broad shoulders, narrow hips, masculine torso",
           "feminine": "narrow shoulders, wide hips, feminine torso",
           "cap": {
-            "text": "exaggerated hourglass",
+            "text": "exaggerated tiny waist with huge hips",
             "direction": "away"
           },
           "very feminine": "narrow shoulders, wide hips, soft jawline, feminine torso",
-          "very masculine": "broad shoulders, narrow hips, adam's apple, square jaw, masculine torso"
+          "very masculine": "broad shoulders, narrow hips, thick neck, square jaw, masculine torso"
         },
         "stylized": {
           "masculine": "broad shoulders, narrow hips",
           "feminine": "narrow shoulders, wide hips",
           "cap": {
-            "text": "exaggerated hourglass figure",
+            "text": "exaggerated tiny waist with huge hips",
             "direction": "away"
           },
           "very feminine": "narrow shoulders, wide hips, narrow waist, soft jawline",
-          "very masculine": "broad shoulders, narrow hips, adam's apple, square jaw"
+          "very masculine": "broad shoulders, narrow hips, thick neck, square jaw"
         }
       },
       "mixed_scene": "off",
@@ -864,33 +865,33 @@
         },
         "realistic": {
           "smooth": {
-            "text": "v-line, iliac furrow",
+            "text": "iliac furrow, hip bone ridge",
             "direction": "away"
           },
           "faint": {
-            "text": "subtle v-line",
+            "text": "subtle iliac furrow",
             "ref": true
           },
-          "defined": "defined v-line, iliac furrow",
-          "sharp": "defined v-line, iliac furrow, lower abs",
+          "defined": "defined iliac furrow, oblique ridge above the hip bones",
+          "sharp": "deep iliac furrow, sharp oblique ridge above the hip bones, lower abs",
           "cap": {
-            "text": "extreme v-line",
+            "text": "extremely deep iliac furrow",
             "direction": "away"
           }
         },
         "stylized": {
           "smooth": {
-            "text": "v-line, hip bones",
+            "text": "iliac furrow, hip bones",
             "direction": "away"
           },
           "faint": {
             "text": "subtle hip bones",
             "ref": true
           },
-          "defined": "v-line, hip bones",
-          "sharp": "sharp v-line, hip bones, lower abs",
+          "defined": "iliac furrow, hip bones",
+          "sharp": "sharp iliac furrow, hip bones, lower abs",
           "cap": {
-            "text": "extreme v-line",
+            "text": "extremely deep iliac furrow",
             "direction": "away"
           }
         }
@@ -1321,8 +1322,8 @@
         "realistic": {
           "narrow": "narrow back, slim torso",
           "slim": "slim torso",
-          "wide": "wide lats, v-taper torso",
-          "very wide": "very wide lats, strong v-taper torso",
+          "wide": "wide lats, torso tapering to a narrow waist",
+          "very wide": "very wide lats, torso tapering sharply to a narrow waist",
           "cap": {
             "text": "extreme lat spread",
             "direction": "away"
@@ -1782,7 +1783,7 @@
           "flat": "flat stomach",
           "trim": "slim belly",
           "chubby": "soft chubby belly, round belly, belly fat",
-          "pot belly": "big round pot belly, fat belly, belly rolls",
+          "pot belly": "big round protruding belly, fat belly, soft folds of belly fat",
           "cap": {
             "text": "obese belly, pregnant belly",
             "direction": "away"
@@ -1832,7 +1833,7 @@
             "ref": true
           },
           "erect": "erect penis",
-          "rock hard": "fully erect penis, rock hard erection"
+          "rock hard": "fully erect penis, very hard erection"
         }
       },
       "region": "penis",
@@ -1882,7 +1883,7 @@
           },
           "dry": "dry vulva skin",
           "wet": {
-            "text": "subtle natural moisture on the vulva, thin translucent surface film, restrained highlights",
+            "text": "subtle natural moisture on the vulva, thin translucent moisture layer, restrained highlights",
             "scale": 0.9
           },
           "dripping": {
@@ -2035,15 +2036,15 @@
             "scale": 1.3
           },
           "less": {
-            "text": "sweaty skin, visible sweat beads",
+            "text": "sweaty skin, visible sweat droplets",
             "direction": "away"
           },
           "sweaty": {
-            "text": "light perspiration, tiny irregular sweat beads, subtle localized skin sheen",
+            "text": "light perspiration, tiny irregular sweat droplets, subtle localized skin sheen",
             "scale": 0.9
           },
           "drenched": {
-            "text": "heavy perspiration, dense irregular sweat beads, short gravity-aligned sweat trails",
+            "text": "heavy perspiration, dense irregular sweat droplets, short gravity-aligned sweat trails",
             "scale": 0.85
           }
         }
@@ -2349,7 +2350,7 @@
             "variants": [
               "torso held upright, shoulders level, arms close to the body",
               "arms resting straight at the sides, torso held still",
-              "symmetrical shoulders, elbows close to the torso"
+              "level shoulders, elbows close to the torso"
             ],
             "scale": 0.8
           },
@@ -2375,7 +2376,7 @@
               "deep torso rotation, both arms extended",
               "strong torso lean, one arm raised and the other extended",
               "arched torso, arms extended away from the body",
-              "pronounced torso twist, arms spread in a broad gesture"
+              "pronounced torso twist, arms spread wide"
             ],
             "scale": 0.8
           }
@@ -2385,7 +2386,7 @@
             "variants": [
               "torso held upright, shoulders level, arms relaxed close to the body",
               "arms resting straight at the sides, torso held still",
-              "symmetrical shoulders, elbows close to the torso, minimal movement"
+              "level shoulders, elbows close to the torso, minimal movement"
             ],
             "scale": 0.8
           },
@@ -2401,7 +2402,7 @@
             "variants": [
               "torso rotated, one arm extended, shoulders turned",
               "arms positioned asymmetrically, torso angled to one side",
-              "torso leaning to one side, one arm raised into a gesture",
+              "torso leaning to one side, one arm raised",
               "hips and shoulders angled in opposing directions"
             ],
             "scale": 0.8
@@ -2411,7 +2412,7 @@
               "deep torso rotation, one arm extended and the other raised",
               "strong torso lean, both arms extended away from the body",
               "arched torso, arms extended in opposing directions",
-              "pronounced torso twist, arms spread in a broad gesture"
+              "pronounced torso twist, arms spread wide"
             ],
             "scale": 0.8
           }
@@ -2828,7 +2829,7 @@
           "side-lying": {
             "variants": [
               "lying on one side with the shoulders and hips stacked and legs aligned",
-              "side-lying with the upper torso slightly turned toward the camera"
+              "side-lying with the upper torso slightly turned toward the viewer"
             ]
           },
           "supine": {
@@ -2962,22 +2963,22 @@
       },
       "concepts": {
         "anime": {
-          "close-up": "close-up, portrait, face focus",
-          "upper-body": "upper body, bust shot",
-          "medium": "medium shot, waist up",
+          "close-up": "close-up, face focus",
+          "upper-body": "upper body",
+          "medium": "waist up, upper body",
           "knee-up": "knees up, thighs, legs",
-          "full-body": "full body, feet",
-          "wide-shot": "wide full-body framing, distant full figure",
-          "mid-thigh": "mid-thigh shot"
+          "full-body": "full body",
+          "wide-shot": "very wide shot, full body",
+          "mid-thigh": "cowboy shot"
         },
         "realistic": {
-          "close-up": "close-up portrait framing focused on face, head and neck",
-          "upper-body": "upper body bust shot, framed from chest and shoulders up",
-          "medium": "medium shot, framed from the waist up",
-          "knee-up": "three-quarter knee-up shot, framed from the knees up showing thighs",
-          "full-body": "full body shot, entire figure visible from head to toe",
-          "wide-shot": "wide full-body framing, distant full figure, ample space around the subject",
-          "mid-thigh": "mid-thigh shot, framed from mid-thigh upward"
+          "close-up": "close-up of the face, head and neck filling the image",
+          "upper-body": "upper body visible from the chest up, head and shoulders in view",
+          "medium": "body visible from the waist up",
+          "knee-up": "body visible from the knees up, thighs and hips in view",
+          "full-body": "full body visible from head to toe, feet in view",
+          "wide-shot": "small full figure far away, the whole body with wide open space around it",
+          "mid-thigh": "body visible from mid-thigh up, hips and upper thighs in view"
         }
       },
       "ui": "dropdown",
@@ -3001,26 +3002,26 @@
         "anime": {
           "high above": {
             "variants": [
-              "from above, overhead shot, looking down",
-              "from above, bird's-eye view, top-down"
+              "from directly above, overhead view",
+              "from above, top-down view"
             ],
             "scale": 1.3
           },
           "above": {
             "variants": [
               "from above, high angle",
-              "slightly from above, looking down"
+              "slightly from above"
             ]
           },
           "below": {
             "variants": [
               "from below, low angle",
-              "slightly from below, looking up"
+              "slightly from below"
             ]
           },
           "low below": {
             "variants": [
-              "from below, worm's-eye view, looking up",
+              "from directly below, extreme low angle",
               "extreme low angle, from below, foreshortening"
             ],
             "scale": 1.3
@@ -3029,26 +3030,26 @@
         "realistic": {
           "high above": {
             "variants": [
-              "extreme high angle shot from far above, bird's-eye overhead view",
-              "top-down overhead camera angle looking steeply down at subject"
+              "seen from high directly overhead, steep downward view of the subject",
+              "top-down view from high above the subject"
             ]
           },
           "above": {
             "variants": [
-              "high angle shot looking down from above eye level",
-              "elevated camera angle slightly above subject"
+              "seen from slightly above, downward view of the subject",
+              "view from a raised vantage point above the subject"
             ]
           },
           "below": {
             "variants": [
-              "low angle shot looking up from below eye level",
-              "slightly low camera angle looking upward at subject"
+              "seen from slightly below, upward view of the subject",
+              "view from a lowered vantage point below the subject"
             ]
           },
           "low below": {
             "variants": [
-              "extreme low angle shot from far below, dramatic worm's-eye view",
-              "ground-level upward camera angle looking steeply up"
+              "seen from near the ground, steep upward view of the subject",
+              "extreme low upward view from far below the subject"
             ]
           }
         }
@@ -3080,7 +3081,7 @@
           "front": {
             "variants": [
               "straight-on, front view, facing viewer",
-              "front view, symmetrical framing"
+              "from front, facing viewer"
             ]
           },
           "three-quarter": {
@@ -3092,13 +3093,13 @@
           "side": {
             "variants": [
               "from side, profile",
-              "side view, lateral angle"
+              "from side, body facing sideways"
             ]
           },
           "over-shoulder": {
             "variants": [
-              "over-the-shoulder, looking back",
-              "from behind, over shoulder, three-quarter back view"
+              "from behind, looking back",
+              "from behind, looking over shoulder"
             ]
           },
           "from-behind": {
@@ -3111,32 +3112,32 @@
         "realistic": {
           "front": {
             "variants": [
-              "straight-on front view, camera directly facing subject",
-              "frontal camera angle, direct symmetrical perspective"
+              "front view of the subject, body facing straight toward the viewer",
+              "frontal view, face and body facing directly forward"
             ]
           },
           "three-quarter": {
             "variants": [
-              "three-quarter camera angle, subject turned 45 degrees to lens",
-              "angled three-quarter perspective showing depth and dimension"
+              "three-quarter view, body turned partly to the side",
+              "three-quarter view of the body, one shoulder nearer than the other"
             ]
           },
           "side": {
             "variants": [
-              "side profile view, camera perpendicular to subject",
-              "lateral side-on camera angle, full side silhouette"
+              "side view, body seen in profile",
+              "side-on view of the body, facing sideways"
             ]
           },
           "over-shoulder": {
             "variants": [
-              "over-the-shoulder camera angle, framing past the shoulder",
-              "three-quarter rear angle looking past the shoulder toward subject"
+              "view from behind past the shoulder, subject looking back over the shoulder",
+              "three-quarter rear view past the shoulder"
             ]
           },
           "from-behind": {
             "variants": [
-              "camera positioned behind subject, full rear back view",
-              "shot from behind, back-facing perspective"
+              "view from behind, back facing the viewer",
+              "rear view of the body, back turned to the viewer"
             ]
           }
         }
@@ -3163,10 +3164,10 @@
       "note": "Tilts the frame; it does not change the subject viewpoint.",
       "concepts": {
         "anime": {
-          "dutch-tilt": "tilted horizon, diagonal frame"
+          "dutch-tilt": "dutch angle"
         },
         "realistic": {
-          "dutch-tilt": "tilted horizon, diagonal frame, slight camera roll"
+          "dutch-tilt": "dutch angle, the whole scene tilted at a slant"
         }
       },
       "aliases": {
@@ -3196,10 +3197,10 @@
           "away": "looking to the side, profile"
         },
         "realistic": {
-          "at viewer": "facing the camera, looking straight at the camera",
-          "toward": "looking at the camera",
-          "three-quarter": "three-quarter view, head turned to the side",
-          "away": "looking away, head turned away, profile view"
+          "at viewer": "facing the viewer, looking straight at the viewer",
+          "toward": "looking at the viewer",
+          "three-quarter": "head turned partly to the side",
+          "away": "looking away, head turned to the side, face in profile"
         }
       },
       "fuse": "pose-view",
@@ -3234,7 +3235,7 @@
             "scale": 0.5
           },
           "back": {
-            "text": "backlit subject, light tracing hair, shoulders, body silhouette, face remains softly readable",
+            "text": "backlit subject, light tracing hair, shoulders, body contour, face remains softly readable",
             "scale": 0.48
           },
           "overhead": {
@@ -3421,7 +3422,7 @@
             "scale": 0.38
           },
           "clear": {
-            "text": "clear rim light tracing hair, shoulders, body silhouette",
+            "text": "clear rim light tracing hair, shoulders, body contour",
             "scale": 0.4
           },
           "pronounced": {
@@ -3439,7 +3440,7 @@
             "scale": 0.4
           },
           "pronounced": {
-            "text": "pronounced rim light around hair, shoulders, body silhouette",
+            "text": "pronounced rim light around hair, shoulders, body edges",
             "scale": 0.38
           }
         }
@@ -3474,21 +3475,21 @@
       "concepts": {
         "realistic": {
           "warm": {
-            "text": "warm key-light color across face, body, hair, restrained golden highlights",
+            "text": "warm light color across face, body, hair, restrained warm highlights",
             "scale": 0.36
           },
           "cool": {
-            "text": "cool key-light color across face, body, hair, restrained cool highlights",
+            "text": "cool light color across face, body, hair, restrained cool highlights",
             "scale": 0.36
           }
         },
         "anime": {
           "warm": {
-            "text": "warm key light on face, body, hair, soft golden highlights",
+            "text": "warm light on face, body, hair, soft warm highlights",
             "scale": 0.36
           },
           "cool": {
-            "text": "cool key light on face, body, hair, soft cool highlights",
+            "text": "cool light on face, body, hair, soft cool highlights",
             "scale": 0.36
           }
         }
@@ -3643,7 +3644,7 @@
       "concepts": {
         "realistic": {
           "warm": {
-            "text": "warm color temperature across the environment, background and surroundings, restrained amber-neutral ambience",
+            "text": "warm color temperature across the environment, background and surroundings, restrained warm-neutral ambience",
             "scale": 0.38
           },
           "cool": {
@@ -3653,7 +3654,7 @@
         },
         "anime": {
           "warm": {
-            "text": "warm ambient color across environment, background and surroundings, soft amber tone",
+            "text": "warm ambient color across environment, background and surroundings, soft warm tone",
             "scale": 0.38
           },
           "cool": {
@@ -3884,7 +3885,7 @@
             "scale": 0.75
           },
           "cap": {
-            "text": "excessive semen, large semen pools, thick semen ropes, semen covering the body",
+            "text": "excessive semen, large semen pools, thick strands of semen, semen covering the body",
             "direction": "away"
           }
         }
@@ -3935,7 +3936,7 @@
             "direction": "away"
           },
           "wet": {
-            "text": "thin translucent moisture film on the penile shaft, subtle localized highlights",
+            "text": "thin translucent moisture layer on the penile shaft, subtle localized highlights",
             "scale": 0.9
           },
           "dripping": {
@@ -4036,9 +4037,9 @@
           "dark": "dark skin"
         },
         "realistic": {
-          "pale": "very pale porcelain skin",
+          "pale": "very pale skin, pale complexion",
           "fair": "fair skin",
-          "tan": "tanned sun-kissed skin",
+          "tan": "tanned skin, light brown suntan",
           "dark": "deep dark brown skin"
         }
       }
@@ -4190,7 +4191,7 @@
         },
         "realistic": {
           "none": {
-            "text": "moles, beauty marks",
+            "text": "moles",
             "direction": "away",
             "scale": 1.3
           },
@@ -4198,8 +4199,8 @@
             "text": "moles",
             "direction": "away"
           },
-          "some": "a few small moles, beauty mark",
-          "many": "many small moles on skin, beauty marks"
+          "some": "a few small moles on skin",
+          "many": "many small natural moles on skin"
         }
       },
       "phase": "detail",
@@ -4257,8 +4258,8 @@
             "text": "birthmark",
             "direction": "away"
           },
-          "some": "some visible birthmarks",
-          "many": "many visible birthmarks"
+          "some": "a few small natural birthmarks, flat patches of slightly darker skin",
+          "many": "several natural birthmarks, flat irregular patches of darker skin"
         }
       },
       "phase": "detail",
@@ -4368,7 +4369,7 @@
           }
         },
         "realistic": {
-          "fine lines": "fine lines on skin, crow's feet",
+          "fine lines": "fine wrinkles at the corners of the eyes, faint creases in the skin",
           "deep": "deep wrinkles, wrinkled skin, deep creases"
         }
       }
