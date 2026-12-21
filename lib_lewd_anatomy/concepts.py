@@ -447,6 +447,16 @@ def plan(settings: dict, table: dict, profile: str, prompt: str = "") -> Plan:
         out.notes.append("• Lighting & Atmosphere: no late window (Range ends before Pose is complete)")
     # Do not infer overlap from the number of active controls. Actual overlap is measured
     # per pixel by the denoiser after attention masks are available.
+    guard = table.get("object_guard") or {}
+    if guard and object_guard_wanted(out.concepts, prompt, table):
+        # Pose and camera words make checkpoints put a camera or a phone in the subject's hands
+        # (a "from above" or "full body" picture is, in their data, often a selfie or a photo shoot).
+        # One push away from that, measured from the prompt, while a Pose control runs.
+        g = entry(profile_concepts(table, guard, profile))
+        if g is not None:
+            out.concepts.append(Concept(OBJECT_GUARD, g["text"], -1.0, base * g["scale"] * float(guard.get("gain", 0.6)),
+                                        None, None, guard.get("phase", "pose"), "away"))
+            out.notes.append("• Camera guard: on (no camera or phone in the hands)")
     lock = table.get("nudity_lock") or {}
     if lock and not settings.get("_no_lock") and nudity_lock(prompt):
         e = entry(((lock.get("concepts") or {}).get(profile)
@@ -638,12 +648,25 @@ def clashes(settings: dict, table: dict) -> list:
 
 
 NUDITY_LOCK = "nudity-lock"
+OBJECT_GUARD = "object-guard"
+
+
+def object_guard_wanted(concepts: list, prompt: str, table: dict) -> bool:
+    """A Pose control pushes toward something, and the prompt asks for nothing the guard
+    pushes away from (a selfie, a photographer, holding a phone: then the camera belongs)."""
+    guard = table.get("object_guard") or {}
+    phase_of = {s["key"]: s.get("phase") for s in table.get("sliders", [])}
+    posed = any(c.role == "toward" and c.scale > 0 and phase_of.get(c.slider) == "pose" for c in concepts)
+    keep = guard.get("unless_prompt")
+    return posed and not (keep and re.search(keep, (prompt or "").replace("_", " "), re.I))
 
 
 def _conf(table: dict, key: str) -> dict:
-    """The table entry behind a concept: its slider, or the nudity lock block."""
+    """The table entry behind a concept: its slider, the nudity lock or the object guard block."""
     if key == NUDITY_LOCK:
         return table.get("nudity_lock") or {}
+    if key == OBJECT_GUARD:
+        return table.get("object_guard") or {}
     if key.startswith(FUSE_PREFIX):
         group, _, phase = key[len(FUSE_PREFIX):].partition("@")
         members = [s for s in table.get("sliders", []) if s.get("fuse") == group

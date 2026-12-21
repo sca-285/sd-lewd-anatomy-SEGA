@@ -45,7 +45,8 @@
     "No fluid in a shape step: precum is Penis wetness's (detail), never Erection's; a shape concept naming a fluid would draw it in the first, composition-setting steps and fight Penis wetness.",
     "Max concepts is a user-controlled concurrency limit. Where possible, safe detail caps / counter-pushes are shed before concepts take turns. UI presets never raise Max concepts behind the user's back. 'spots' (scars, moles, birthmarks, freckles, stretch marks) remain separate concepts because they distribute across the skin.",
     "Lighting controls are prompt-aware edits, not physical relighting: subject concepts use face/body/hair/subject tokens; environment concepts use background/surroundings/environment tokens. Environment separation depends on the checkpoint's cross-attention and the prompt's setting words.",
-    "'direct': true on discrete lighting selectors means the selected direction / temperature is pushed directly, without a counter-push toward an unrelated category."
+    "'direct': true on discrete lighting selectors means the selected direction / temperature is pushed directly, without a counter-push toward an unrelated category.",
+    "object_guard: automatic, no slider. While a Pose control pushes toward a pose or a camera setting, one concept pushes away from a camera or phone in the subject's hands (measured from the prompt, whole frame, Pose window, face kept). Skipped when the prompt asks for one (selfie, camera, phone, photographer, holding)."
   ],
   "base_scale": 5.0,
   "step_gain": {
@@ -4814,6 +4815,17 @@
     "concepts": {
       "anime": "clothes, shirt, bra, panties, skirt, pants",
       "realistic": "wearing clothes, shirt, underwear, bra, panties, pants"
+    }
+  },
+  "object_guard": {
+    "gain": 0.6,
+    "phase": "pose",
+    "scope": "global",
+    "keep_face": true,
+    "unless_prompt": "\\b(selfie|cameras?|phones?|smartphones?|photographers?|photo ?shoot|filming|holding)\\b",
+    "concepts": {
+      "realistic": "holding a camera, camera in hand, holding a smartphone, photographer",
+      "anime": "holding camera, camera, holding phone, taking picture"
     }
   },
   "face_core_threshold": 0.65,

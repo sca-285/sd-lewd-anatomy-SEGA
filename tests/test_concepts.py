@@ -224,6 +224,10 @@ def test_nothing_pushes_away_from_nudity():
                     for c, r in zip(p.concepts, refs):
                         if c.sign > 0 or c.scale == 0:
                             continue
+                        if c.slider == K.OBJECT_GUARD:
+                            # a pure 'remove this' entry (a camera in the hands), like Anatomy fix
+                            assert c.role == "away", c
+                            continue
                         if baseline_ == "Negative":
                             # measured against the nudity words or a sibling concept, never the bare negative
                             assert r is not None, (sl["key"], v, profile, c.text)
@@ -466,7 +470,9 @@ def test_pose_tab():
                     assert (lo, hi) == (0.0, 0.35)
     # Composition controls are direct choices: no extra counter-push against a second pose.
     p = K.plan({**settings(), "sliders": {"pose-energy": 2}, "max_concepts": 0}, T, "realistic", "1girl, nude")
-    assert len(p.concepts) == 1 and p.concepts[0].role == "toward" and p.concepts[0].ref is None
+    own = [c for c in p.concepts if c.slider != K.OBJECT_GUARD]     # + the camera-in-hand guard
+    assert len(own) == 1 and own[0].role == "toward" and own[0].ref is None
+    assert len(p.concepts) == 2
     # body sliders stay local
     b = K.plan({**settings(breasts=1), "who": {"breasts": "Everyone"}}, T, "realistic", "1girl, nude")
     assert not any(K.global_scope(b.concepts, T))
@@ -520,7 +526,8 @@ def test_facial_hair_keeps_only_eyes_and_lips():
     b = K.plan({**settings(breasts=1), "who": {"breasts": "Everyone"}}, T, "realistic", "1girl")
     assert set(K.face_policy(b.concepts, T, {})) == {"full"}
     h = K.plan({**settings(), "sliders": {"head-turn": 1}}, T, "realistic", "1girl")
-    assert set(K.face_policy(h.concepts, T, {})) == {"none"}
+    turn = [c for c in h.concepts if c.slider == "head-turn"]
+    assert turn and set(K.face_policy(turn, T, {})) == {"none"}
 
 
 def test_skin_realism_and_fluids():
@@ -1273,13 +1280,13 @@ def test_pose_and_lighting_domains_are_fused_for_coherent_composition():
     st = {**settings(), "sliders": sliders, "who": {k: "Everyone" for k in sliders},
           "max_concepts": 6, "_no_lock": True}
     p = K.plan(st, T, "realistic", "1girl, solo")
-    assert len(p.concepts) == 5
+    assert len(p.concepts) == 6
     by_phase = {}
     for c in p.concepts:
         by_phase.setdefault(c.phase, []).append(c)
-    assert len(by_phase["pose"]) == 3
+    assert len(by_phase["pose"]) == 4   # three fused domains + the camera-in-hand guard
     assert len(by_phase["lighting"]) == 2
-    assert K.peak_active(p.concepts, st, T) == 3
+    assert K.peak_active(p.concepts, st, T) == 4
     assert K.effective_rotate(st, K.peak_active(p.concepts, st, T)) == 0
     fused = {c.slider: c for c in p.concepts}
     assert "torso" in fused["fuse:pose-mechanics@pose"].text
@@ -1295,10 +1302,36 @@ def test_peak_active_avoids_unnecessary_rotation():
           "sliders": {"camera-shot": 3, "posture": 1, "camera-angle": -2, "freckles": 1, "moles": 1, "wrinkles": 1},
           "who": {"freckles": "Everyone", "moles": "Everyone", "wrinkles": "Everyone"}}
     p = K.plan(st, T, "realistic", "1girl")
-    assert len(p.concepts) == 5  # Posture + Camera shot now share one frame-composition prediction
+    # Posture + Camera shot share one frame-composition prediction; + the camera-in-hand guard
+    assert len(p.concepts) == 6
     assert K.peak_active(p.concepts, st, T) == 3
     assert K.effective_rotate(st, K.peak_active(p.concepts, st, T)) == 0
     assert not any("take turns" in n or "dropped" in n for n in p.notes), p.notes
+
+
+def test_pose_controls_push_away_from_a_camera_in_the_hands():
+    """Camera and pose words make checkpoints hand the subject a camera or a phone (selfie,
+    photo shoot): while a Pose control pushes, one guard concept pushes away from that."""
+    g = T["object_guard"]
+    assert g["phase"] == "pose" and g["scope"] == "global" and g["keep_face"]
+    for key in [s["key"] for s in T["sliders"] if s.get("phase") == "pose"]:
+        lo, hi = K.slider_range(BY[key])
+        for profile in ("realistic", "anime", "stylized"):
+            p = K.plan({**settings(), "sliders": {key: hi}, "max_concepts": 0}, T, profile, "1girl, nude")
+            guard = [c for c in p.concepts if c.slider == K.OBJECT_GUARD]
+            assert len(guard) == 1 and guard[0].sign < 0 and guard[0].scale > 0 and guard[0].phase == "pose", (key, profile)
+            assert "camera" in guard[0].text
+            assert K.global_scope(guard, T) == [True]
+    # one guard however many Pose controls move
+    p = K.plan({**settings(), "sliders": {"camera-height": 2, "camera-shot": 3, "head-turn": 1}, "max_concepts": 0},
+               T, "realistic", "1girl")
+    assert len([c for c in p.concepts if c.slider == K.OBJECT_GUARD]) == 1
+    # not without a Pose control, and not when the prompt wants the camera
+    assert not [c for c in K.plan(settings(breasts=1), T, "realistic", "1girl").concepts if c.slider == K.OBJECT_GUARD]
+    for prompt in ("1girl, selfie", "a woman holding a phone", "photographer at work", "1girl, holding_camera"):
+        p = K.plan({**settings(), "sliders": {"camera-height": 2}}, T, "realistic", prompt)
+        assert not [c for c in p.concepts if c.slider == K.OBJECT_GUARD], prompt
+
 
 # Words a model draws as an object, a frame or a mark instead of reading them as a camera setting
 # or a body description: the engine appends concepts to the prompt, so every noun is "add this".

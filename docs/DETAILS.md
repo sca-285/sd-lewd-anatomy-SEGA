@@ -267,6 +267,15 @@ and tattoo-like marks. `test_no_concept_text_names_a_stray_object` keeps them ou
 Anime keeps established Danbooru tags (`cowboy shot`, `dutch angle`, `cleft of venus`), which the
 models learned as a framing or a body part.
 
+**Camera guard** (automatic, no slider). Even without those words, a "from above", "full body" or
+"looking at viewer" picture is, in a checkpoint's data, often a selfie or a photo shoot, so a Pose
+control can still put a camera or a phone in the subject's hands. While any Pose control pushes, one
+more concept pushes away from `holding a camera, camera in hand, holding a smartphone, photographer`
+(Anime: `holding camera, camera, holding phone, taking picture`), measured from the prompt, over the
+whole frame, in the Pose window, with the face kept. It is skipped when the prompt asks for one
+(selfie, camera, phone, photographer, photo shoot, holding). The status line says `Camera guard: on`.
+It is one extra concept pass during the Pose window.
+
 **Pose tab.** Checkpoints fall back on one stock composition: a neutral body pose, eye-level camera,
 and a straight gaze. Pose controls run in the **first 35 % of the schedule**, whatever Range start says
 (the composition is set there), but they do not all use the same mask:
