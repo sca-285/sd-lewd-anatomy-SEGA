@@ -70,9 +70,27 @@ def is_reforge() -> bool:
     return name() == "reforge"
 
 
+# Set on every extra model call of this extension (never on the WebUI's own cond / uncond pass):
+# a step cache such as Speed Cache must compute such a call, not answer it from the main pass's
+# cache, or the concept prediction comes back equal to the prompt's and the edit is zero.
+SPEED_CACHE_BYPASS = "speed_cache_bypass"
+
+
+def extra_call_options(model_options: dict | None) -> dict:
+    """A copy of model_options for one extra call, marked for step caches. The caller's dict
+    and its transformer_options are left as they are (the main pass shares them)."""
+    options = dict(model_options or {})
+    transformer_options = dict(options.get("transformer_options") or {})
+    transformer_options[SPEED_CACHE_BYPASS] = True
+    options["transformer_options"] = transformer_options
+    return options
+
+
 def predict(model, cond_entries, x, sigma, model_options):
     """Denoised prediction for one condition list, through the fork's own batch runner
-    (so model_options patches, ControlNet and wrappers apply as in the main call)."""
+    (so model_options patches, ControlNet and wrappers apply as in the main call).
+    Always an extra call: it goes out marked speed_cache_bypass."""
+    model_options = extra_call_options(model_options)
     if is_reforge():
         import importlib
         calc_cond_batch = importlib.import_module(comfy_package() + ".samplers").calc_cond_batch

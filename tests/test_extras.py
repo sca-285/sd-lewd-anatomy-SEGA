@@ -529,6 +529,18 @@ def test_finish_releases_the_step_tensors():
     assert eng.stale == [None] and eng.attn == [None] and eng.face_mask is None and eng.sega.momentum is None
     assert eng.plan is plan and eng.conds is conds              # still there for current_patch
 
+def test_extra_calls_are_marked_for_step_caches():
+    """Speed Cache answers a model call from its cache unless the call says otherwise: every
+    extra call of this extension goes out with speed_cache_bypass, on a copy of the options."""
+    from lib_lewd_anatomy import host
+    tops = {"patches_replace": {"dit": {}}}
+    main = {"transformer_options": tops, "sampler_post_cfg_function": []}
+    extra = host.extra_call_options(main)
+    assert extra["transformer_options"][host.SPEED_CACHE_BYPASS] is True
+    assert extra["transformer_options"]["patches_replace"] is tops["patches_replace"]
+    assert host.SPEED_CACHE_BYPASS not in tops and main["transformer_options"] is tops
+    assert host.extra_call_options(None)["transformer_options"] == {host.SPEED_CACHE_BYPASS: True}
+
 
 if __name__ == "__main__":
     fails = 0

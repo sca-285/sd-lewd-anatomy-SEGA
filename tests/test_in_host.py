@@ -91,6 +91,7 @@ class FakeModel:
 
     def __init__(self):
         self.calls = []
+        self.bypass = []              # per call: did it come marked speed_cache_bypass
         self.current_patcher = PATCHER
 
     def memory_required(self, shape, **kwargs):
@@ -98,6 +99,7 @@ class FakeModel:
 
     def apply_model(self, x, t, c_crossattn=None, y=None, **kwargs):
         self.calls.append(x.shape[0])
+        self.bypass.append(bool((kwargs.get("transformer_options") or {}).get(host.SPEED_CACHE_BYPASS)))
         ctx = c_crossattn.mean(dim=(1, 2)).reshape(-1, 1, 1, 1)
         pooled = y.mean(dim=1).reshape(-1, 1, 1, 1) if y is not None else 0
         return torch.tanh(x) * 0.7 + ctx + 0.1 * pooled + 0.01 * t.reshape(-1, 1, 1, 1)
@@ -134,6 +136,9 @@ model.calls.clear()
 out = run_sampling(model, x, sigma, uncond, cond, 6.0, options)
 ok("default: one call of batch 2 per concept, each <= the CFG call",
    model.calls == [4, 2, 2, 2], str(model.calls))
+ok("extra calls are marked speed_cache_bypass, the main CFG call is not",
+   model.bypass[-4:] == [False, True, True, True] and not options.get("transformer_options", {}).get(host.SPEED_CACHE_BYPASS),
+   str(model.bypass[-4:]))
 wide = FakeModel()
 eng_wide = E.Engine(plan, concept_conds, {**settings, "per_call": 3}, log=print)
 out_wide = run_sampling(wide, x, sigma, uncond, cond, 6.0, {"sampler_post_cfg_function": [eng_wide.post_cfg]})
