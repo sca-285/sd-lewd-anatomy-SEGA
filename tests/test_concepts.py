@@ -61,9 +61,10 @@ def test_at_most_three_concepts_per_slider():
         for v in (-2, -1, 1, 2):
             for profile in ("realistic", "anime", "stylized"):
                 p = K.plan({**settings(), "sliders": {s["key"]: v}, "max_concepts": 0}, T, profile, "")
-                assert len(p.concepts) <= 3, (s["key"], v, profile, [c.text for c in p.concepts])
+                own = [c for c in p.concepts if c.slider not in (K.OBJECT_GUARD, K.SOLO_GUARD)]   # Pose: + the camera guard
+                assert len(own) <= 3, (s["key"], v, profile, [c.text for c in own])
                 if v < 0:
-                    assert len(p.concepts) <= 2
+                    assert len(own) <= 2
 
 
 def test_steps_grow_steadily():
@@ -71,8 +72,8 @@ def test_steps_grow_steadily():
     two = by_text(K.plan(settings(penis=2), T, "realistic", "1boy"))
     r = gain(2) / gain(1)
     assert 1.5 <= r <= 3.0, r          # a step up, not the old 4x jump
-    assert ("large penis", 1.0) in one and ("huge penis, very long penis", 1.0) in two
-    assert one[("small penis", -1.0)].scale * r == two[("small penis", -1.0)].scale
+    assert ("large cock", 1.0) in one and ("huge cock, very long cock", 1.0) in two
+    assert one[("small cock", -1.0)].scale * r == two[("small cock", -1.0)].scale
 
 
 def test_breasts_plus_one_roles():
@@ -96,7 +97,7 @@ def test_neutral_computes_nothing():
 
 def test_allow_exaggerated_drops_caps():
     s = settings(penis=2)
-    assert any("gigantic penis" in c.text for c in K.plan(s, T, "realistic").concepts)
+    assert any("gigantic cock" in c.text for c in K.plan(s, T, "realistic").concepts)
     s["allow"] = True
     assert not any("gigantic penis" in c.text for c in K.plan(s, T, "realistic").concepts)
 
@@ -224,8 +225,8 @@ def test_nothing_pushes_away_from_nudity():
                     for c, r in zip(p.concepts, refs):
                         if c.sign > 0 or c.scale == 0:
                             continue
-                        if c.slider == K.OBJECT_GUARD:
-                            # a pure 'remove this' entry (a camera in the hands), like Anatomy fix
+                        if c.slider in (K.OBJECT_GUARD, K.SOLO_GUARD):
+                            # a pure 'remove this' entry (a camera in the hands, a second person), like Anatomy fix
                             assert c.role == "away", c
                             continue
                         if baseline_ == "Negative":
@@ -470,7 +471,7 @@ def test_pose_tab():
                     assert (lo, hi) == (0.0, 0.35)
     # Composition controls are direct choices: no extra counter-push against a second pose.
     p = K.plan({**settings(), "sliders": {"pose-energy": 2}, "max_concepts": 0}, T, "realistic", "1girl, nude")
-    own = [c for c in p.concepts if c.slider != K.OBJECT_GUARD]     # + the camera-in-hand guard
+    own = [c for c in p.concepts if c.slider not in (K.OBJECT_GUARD, K.SOLO_GUARD)]     # + the camera-in-hand guard
     assert len(own) == 1 and own[0].role == "toward" and own[0].ref is None
     assert len(p.concepts) == 2
     # body sliders stay local
@@ -486,7 +487,8 @@ def test_protect_face_covers_pose_energy_and_camera():
                 "max_concepts": 0}, T, "realistic", "1girl")
     keep = dict(zip([c.slider for c in p.concepts], K.keep_face(p.concepts, T, {})))
     assert keep["fuse:pose-mechanics@pose"]
-    assert keep["fuse:pose-frame@pose"]
+    # a new framing or posture redraws the face: only body mechanics keep it
+    assert not keep["fuse:pose-frame@pose"]
     assert not keep["fuse:pose-view@pose"]
     assert not any(K.keep_face(p.concepts, T, {"protect_face": False}))
     # an earlier pose_face key pastes without error and changes nothing
@@ -515,6 +517,9 @@ def test_nudity_lock_is_automatic():
     plain = {**K.DEFAULTS, "enabled": True, "sliders": {}, "who": {}}
     assert K.active(plain, T, "1girl, nude") and not K.active(plain, T, "1girl, topless")
     assert K.mask_areas(lock, T, 0.2) == [0.5] and K.face_policy(lock, T, {}) == ["full"]
+    # strong enough to undress: the first 60 % of the schedule whatever Range says, dense edit
+    assert K.windows(lock, {**K.DEFAULTS, "start": 0.3, "end": 0.8}, T) == [(0.0, 0.6)]
+    assert K.localities(lock, T, 0.9) == [0.5]
 
 
 def test_facial_hair_keeps_only_eyes_and_lips():
@@ -581,10 +586,8 @@ def test_realistic_fluid_concepts_are_restrained_and_profile_specific():
     for phrase in ("dripping wet", "glistening wet", "thick ropes of semen on body", "dripping cum",
                    "wet glistening penis shaft", "glistening with lube", "drenched in sweat, dripping sweat"):
         assert phrase not in joined, phrase
-    assert "thin translucent moisture layer" in joined
-    assert "small irregular droplets" in joined
-    assert "around the anal opening" in joined
-    assert "short gravity-aligned sweat trails" in joined
+    # short tags, never descriptive sentences (Max, 2026-12-28)
+    assert all(len(tag.split()) <= 4 for tag in joined.replace(" | ", ",").split(","))
 
 
 def test_warnings():
@@ -902,14 +905,20 @@ def test_anime_tags_exist_in_danbooru():
     # e621 tags that Pony knows and Danbooru has no tag for (weak on Illustrious / NoobAI)
     e621 = {"thick_penis", "puffy_pussy"}
     missing = []
+    # plain-English helper tags that spell out a Danbooru tag beside it (Max: keep the tag, add a
+    # helper), or a framing / anatomy-fix term Danbooru has no tag for
+    helpers = {"legs_to_the_side", "sitting_on_heels", "waist_up", "from_a_distance", "from_far_away",
+               "high_angle", "low_angle", "detailed_labia", "small_figure", "knees_to_chest"}
     for s in T["sliders"]:
+        if s.get("phase") == "lighting":
+            continue                     # Danbooru has almost no lighting vocabulary
         found = K.profile_concepts(T, s, "anime")
         subs = list(found.values()) if s.get("by_scene") and found else [found]
         for sub in subs:
             for raw in sub.values():
                 for tag in ",".join(t for e in K.entries(raw) for t in all_texts(e)).split(","):
                     tag = tag.strip().replace(" ", "_")
-                    if tag not in known and tag not in e621:
+                    if tag not in known and tag not in e621 and tag not in helpers:
                         missing.append(tag)
     assert not missing, missing
 
@@ -1006,7 +1015,7 @@ def test_pose_style_and_energy():
     p = K.plan({**settings(), "sliders": {"pose-energy": -1, "pose-style": 1}}, T, "anime", "1girl")
     assert not any("clash" in n for n in p.notes)
     fused = next(c for c in p.concepts if c.slider == "fuse:pose-mechanics@pose")
-    assert "torso" in fused.text and len(fused.variants or ()) > 1
+    assert re.search(r"\b(torso|arms?|hands?|legs?)\b", fused.text) and len(fused.variants or ()) > 1
 
 
 
@@ -1023,7 +1032,7 @@ def test_pose_concepts_use_restrained_body_mechanics():
                         assert not forbidden.search(text), (key, profile, text)
     # Camera framing should not invoke a cowboy / establishing-scene association.
     shot = BY["camera-shot"]
-    assert K.step_names(shot)[1] == "mid-thigh"
+    assert K.step_names(shot)[1] == "cowboy shot"
     assert K.level_value(shot, "cowboy") == 1
     assert not any("cowboy" in e["text"].lower() for raw in shot["concepts"].values() for e in K.entries(raw))
     for table in BY["posture"]["concepts"].values():
@@ -1068,7 +1077,7 @@ def test_genitals_shape_and_detail():
     p = K.plan({**settings(), "sliders": {"penis": 1, "penis-girth": 2}, "who": {"penis": "Everyone",
                 "penis-girth": "Everyone"}, "max_concepts": 0}, T, "realistic", "1boy, nude")
     fused = [c for c in p.concepts if c.slider.startswith("fuse:penis") and c.role == "toward"]
-    assert fused and "large penis" in fused[0].text and "thick" in fused[0].text
+    assert fused and "large cock" in fused[0].text and "thick" in fused[0].text
     for key, prompt in (("penis-girth", "1boy"), ("vulva-puffy", "1girl"), ("scrotum", "1boy")):
         p = K.plan({**settings(), "sliders": {key: -1}, "who": {key: "Everyone"}, "max_concepts": 0}, T, "realistic", prompt)
         live = [c for c in p.concepts if c.slider == key and c.scale > 0]
@@ -1169,7 +1178,7 @@ def test_body_presets():
 
 def test_pose_and_camera_sliders():
     expected_ranges = {
-        "posture": (-2, 9),
+        "posture": (-2, 18),
         "camera-shot": (-3, 4),
         "camera-angle": (-3, 2),
         "camera-roll": (0, 1),
@@ -1177,7 +1186,7 @@ def test_pose_and_camera_sliders():
     for key, rng in expected_ranges.items():
         s = BY[key]
         assert s["phase"] == "pose" and s["scope"] == "global", key
-        assert bool(s.get("keep_face")) is (key != "camera-angle"), key
+        assert not s.get("keep_face"), key      # composition redraws the face
         assert K.slider_range(s) == rng, (key, K.slider_range(s))
         lo, hi = rng
         for profile in ("realistic", "anime", "stylized"):
@@ -1188,11 +1197,11 @@ def test_pose_and_camera_sliders():
                 live = [c for c in p.concepts if c.scale > 0]
                 assert live, (key, profile, v)
                 assert all(K.global_scope(p.concepts, T))
-                assert all(K.keep_face(p.concepts, T, {})) is (key != "camera-angle")
+                assert not any(K.keep_face([c for c in p.concepts if c.slider not in (K.OBJECT_GUARD, K.SOLO_GUARD)], T, {}))
     # camera-shot infotext aliases & roundtrip
     parsed = K.from_infotext("camera-shot=cowboy, posture=kneeling, camera-angle=dutch-angle", T)
     assert parsed["sliders"]["camera-shot"] == 1
-    assert K.level_name(BY["camera-shot"], 1) == "mid-thigh"
+    assert K.level_name(BY["camera-shot"], 1) == "cowboy shot"
     assert parsed["sliders"]["posture"] == 2
     assert parsed["sliders"]["camera-angle"] == 0
     assert K.level_value(BY["posture"], "side lying") == 4
@@ -1280,14 +1289,16 @@ def test_pose_and_lighting_domains_are_fused_for_coherent_composition():
     st = {**settings(), "sliders": sliders, "who": {k: "Everyone" for k in sliders},
           "max_concepts": 6, "_no_lock": True}
     p = K.plan(st, T, "realistic", "1girl, solo")
-    assert len(p.concepts) == 6
+    assert len(p.concepts) == 7         # + the frame domain's push away from the other side of its scales
     by_phase = {}
     for c in p.concepts:
         by_phase.setdefault(c.phase, []).append(c)
-    assert len(by_phase["pose"]) == 4   # three fused domains + the camera-in-hand guard
+    assert len(by_phase["pose"]) == 5   # three fused domains, the frame's opposite push, the camera guard
     assert len(by_phase["lighting"]) == 2
-    assert K.peak_active(p.concepts, st, T) == 4
-    assert K.effective_rotate(st, K.peak_active(p.concepts, st, T)) == 0
+    # Lighting spans the range now, so with every Pose and Lighting control moved its two
+    # domains overlap the Pose window: 7 at once, past Max 6 only in this all-on case.
+    assert K.peak_active(p.concepts, st, T) == 7
+    assert K.effective_rotate({**st, "max_concepts": 8}, 7) == 0
     fused = {c.slider: c for c in p.concepts}
     assert "torso" in fused["fuse:pose-mechanics@pose"].text
     assert fused["fuse:pose-mechanics@pose"].variants and len(fused["fuse:pose-mechanics@pose"].variants) > 1
@@ -1302,12 +1313,28 @@ def test_peak_active_avoids_unnecessary_rotation():
           "sliders": {"camera-shot": 3, "posture": 1, "camera-angle": -2, "freckles": 1, "moles": 1, "wrinkles": 1},
           "who": {"freckles": "Everyone", "moles": "Everyone", "wrinkles": "Everyone"}}
     p = K.plan(st, T, "realistic", "1girl")
-    # Posture + Camera shot share one frame-composition prediction; + the camera-in-hand guard
-    assert len(p.concepts) == 6
-    assert K.peak_active(p.concepts, st, T) == 3
+    # Posture + Camera shot share one frame-composition prediction (and its push away from the
+    # other side of Camera shot); + the camera-in-hand guard
+    assert len(p.concepts) == 7
+    assert K.peak_active(p.concepts, st, T) == 4
     assert K.effective_rotate(st, K.peak_active(p.concepts, st, T)) == 0
     assert not any("take turns" in n or "dropped" in n for n in p.notes), p.notes
 
+
+def test_camera_shot_and_height_are_steady_ordinal_scales():
+    """One text per step (no per-seed variant: the framing must not change from seed to seed),
+    and a step also pushes away from the other side of the scale, measured from its own text."""
+    for key in ("camera-shot", "camera-height"):
+        s = BY[key]
+        assert not s.get("direct") and not s.get("keep_face") and float(s["locality"]) < K.DEFAULTS["locality"]
+        for profile in ("realistic", "anime", "stylized"):
+            for raw in K.profile_concepts(T, s, profile).values():
+                assert isinstance(raw, str), (key, profile, raw)
+    p = K.plan({**settings(), "sliders": {"camera-shot": 4}, "max_concepts": 0}, T, "realistic", "1girl")
+    toward = next(c for c in p.concepts if c.slider == "camera-shot" and c.role == "toward")
+    away = next(c for c in p.concepts if c.slider == "camera-shot" and c.role == "opposite")
+    assert "wide" in toward.text and "close shot" in away.text and away.ref == toward.text and away.sign < 0
+    assert K.localities(p.concepts, T, 0.9)[p.concepts.index(toward)] == 0.5
 
 def test_pose_controls_push_away_from_a_camera_in_the_hands():
     """Camera and pose words make checkpoints hand the subject a camera or a phone (selfie,
@@ -1331,6 +1358,74 @@ def test_pose_controls_push_away_from_a_camera_in_the_hands():
     for prompt in ("1girl, selfie", "a woman holding a phone", "photographer at work", "1girl, holding_camera"):
         p = K.plan({**settings(), "sliders": {"camera-height": 2}}, T, "realistic", prompt)
         assert not [c for c in p.concepts if c.slider == K.OBJECT_GUARD], prompt
+
+
+def test_framing_texts_name_a_distance_not_a_body_part():
+    """On a GPU test, framing texts that named a body part drew or posed that part: 'head to toe'
+    gave only legs and shoes, 'down to the knees' a squatting figure, 'upper legs' a back view,
+    and 'looking up' / 'looking down' turned the subject's head and raised an arm."""
+    bad = re.compile(r"\b(knees?|thighs?|legs?|feet|foot|toes?|hips?|looking|viewer|subject|person|image)\b", re.I)
+    for key in ("camera-shot", "camera-height"):
+        for profile in ("realistic", "anime"):
+            for step, raw in K.profile_concepts(T, BY[key], profile).items():
+                assert not bad.search(raw), (key, profile, step, raw)
+
+
+def test_concept_texts_are_short_tags():
+    """Short tags a checkpoint has seen (Danbooru, photography terms), never long descriptions:
+    any number of comma-separated tags, each at most 4 words. Every slider, every profile."""
+    long = []
+    for sl in T["sliders"]:
+        for profile in ("realistic", "anime", "stylized"):
+            tables = [K.profile_concepts(T, sl, profile)]
+            if sl.get("by_scene"):
+                tables = list(tables[0].values())
+            for table in tables:
+                for step, raw in table.items():
+                    for text in (raw if isinstance(raw, list) else [raw]):
+                        if isinstance(text, dict):
+                            texts = text.get("variants") or [text.get("text")]
+                        else:
+                            texts = [text]
+                        long += [(sl["key"], profile, step, t) for t in texts
+                                 if any(len(tag.split()) > 4 for tag in t.split(","))]
+    for block in ("object_guard", "solo_guard", "nudity_lock"):
+        g = T.get(block) or {}
+        texts = list((g.get("concepts") or {}).values())
+        texts += [t for side in (g.get("gender") or {}).values() for t in side.values()]
+        for t in texts:
+            t = t if isinstance(t, str) else t.get("text", "")
+            long += [(block, t)] if any(len(tag.split()) > 4 for tag in t.split(",")) else []
+    assert not long, long
+
+
+def test_pose_controls_push_away_from_a_second_person():
+    """A side view, a wide shot or a turned head of one figure often got a second figure on a
+    GPU test: while a Pose control pushes, one guard pushes away from that, unless the prompt
+    asks for several people."""
+    g = T["solo_guard"]
+    assert g["phase"] == "pose" and g["scope"] == "global"
+    for profile in ("realistic", "anime", "stylized"):
+        p = K.plan({**settings(), "sliders": {"camera-angle": 2, "camera-shot": 4}, "max_concepts": 0}, T, profile, "1girl")
+        # one concept with the camera guard (each guard would be a whole extra prediction)
+        guard = [c for c in p.concepts if c.slider in (K.OBJECT_GUARD, K.SOLO_GUARD)]
+        assert len(guard) == 1 and guard[0].sign < 0 and guard[0].role == "away", profile
+        assert K.solo_text(T, profile) in guard[0].text and "camera" in guard[0].text
+        assert K.global_scope(guard, T) == [True]
+    # and away from the other gender when the prompt has one
+    man = K.plan({**settings(), "sliders": {"camera-angle": 2}}, T, "realistic", "1boy, solo, man in a jacket")
+    assert any(", woman, feminine" in c.text for c in man.concepts if c.role == "away")
+    woman = K.plan({**settings(), "sliders": {"camera-angle": 2}}, T, "realistic", "1girl, woman")
+    assert any(", man, masculine" in c.text for c in woman.concepts if c.role == "away")
+    futa = K.plan({**settings(), "sliders": {"camera-angle": 2}}, T, "realistic", "1girl, futanari")
+    assert not any("masculine" in c.text for c in futa.concepts)
+    # alone when the prompt wants the camera
+    p = K.plan({**settings(), "sliders": {"camera-angle": 2}}, T, "realistic", "1girl, selfie")
+    assert [c.slider for c in p.concepts if c.role == "away" and c.slider.endswith("guard")] == [K.SOLO_GUARD]
+    assert not [c for c in K.plan(settings(breasts=1), T, "realistic", "1girl").concepts if c.slider.endswith("guard")]
+    for prompt in ("2girls, kissing", "a couple on a bench", "1boy, 1girl", "a woman with a man", "group of friends", "two women"):
+        p = K.plan({**settings(), "sliders": {"camera-angle": 2}}, T, "realistic", prompt)
+        assert not any("second person" in c.text or "multiple people" in c.text for c in p.concepts), prompt
 
 
 # Words a model draws as an object, a frame or a mark instead of reading them as a camera setting

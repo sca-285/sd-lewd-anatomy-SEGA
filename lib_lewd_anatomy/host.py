@@ -205,6 +205,13 @@ def text_engine(sd_model):
     return None
 
 
+def strip_weights(text: str) -> str:
+    """A tag list with WebUI emphasis, (sweaty:1.2) or [shy], as its bare words."""
+    import re
+    text = re.sub(r":\s*-?[\d.]+\s*\)", ")", text or "")
+    return re.sub(r"[()\[\]]", "", text)
+
+
 def concept_token_positions(engine, full_text: str, concept: str):
     """(positions of the concept's tokens in full_text's conditioning, token length of that
     conditioning), or None when they cannot be found."""
@@ -212,7 +219,8 @@ def concept_token_positions(engine, full_text: str, concept: str):
     try:
         chunks, _ = engine.tokenize_line(full_text)
         flat = [t for c in chunks for t in c.tokens]
-        concept_tokens = list(engine.tokenize([concept])[0])
+        # tokenize_line already read emphasis such as (sweaty:1.2) as the bare words: match them
+        concept_tokens = list(engine.tokenize([strip_weights(concept)])[0])
         skip = {getattr(engine, "id_start", None), getattr(engine, "id_end", None), getattr(engine, "id_pad", None)}
         skip.discard(None)
         positions = token_positions(flat, concept_tokens, skip)

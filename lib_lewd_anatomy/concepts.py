@@ -442,21 +442,35 @@ def plan(settings: dict, table: dict, profile: str, prompt: str = "") -> Plan:
         out.notes.append(f"• {skip_source}: skipped {len(skipped_labels)} off-screen ({preview})")
     moved = [s for s in table["sliders"]
              if not skipped(s) and slider_step(s, (settings.get("sliders") or {}).get(s["key"], 0))]
-    pose_end = float((table.get("phases") or DEFAULT_PHASES).get("pose", (0.0, 0.35))[1])
-    if any(s.get("phase") == "lighting" for s in moved) and float(settings.get("end", DEFAULTS["end"])) <= pose_end:
-        out.notes.append("• Lighting & Atmosphere: no late window (Range ends before Pose is complete)")
     # Do not infer overlap from the number of active controls. Actual overlap is measured
     # per pixel by the denoiser after attention masks are available.
-    guard = table.get("object_guard") or {}
-    if guard and object_guard_wanted(out.concepts, prompt, table):
-        # Pose and camera words make checkpoints put a camera or a phone in the subject's hands
-        # (a "from above" or "full body" picture is, in their data, often a selfie or a photo shoot).
-        # One push away from that, measured from the prompt, while a Pose control runs.
-        g = entry(profile_concepts(table, guard, profile))
-        if g is not None:
-            out.concepts.append(Concept(OBJECT_GUARD, g["text"], -1.0, base * g["scale"] * float(guard.get("gain", 0.6)),
-                                        None, None, guard.get("phase", "pose"), "away"))
-            out.notes.append("• Camera guard: on (no camera or phone in the hands)")
+    # Pose and camera words make checkpoints put a camera or a phone in the subject's hands
+    # (a "from above" or "full body" picture is, in their data, often a selfie or a photo shoot),
+    # and a side or wide view of one figure often gets a second one. One push away from each,
+    # measured from the prompt, while a Pose control runs.
+    # One concept for both guards (each is a full extra prediction per step): the first wanted
+    # guard's key, the texts joined.
+    wanted = []
+    for key, block, note in GUARDS:
+        guard = table.get(block) or {}
+        if guard and object_guard_wanted(out.concepts, prompt, table, block):
+            g = entry(profile_concepts(table, guard, profile))
+            if g is not None and guard.get("gender"):
+                # one gender in a solo prompt: also away from the other one (a back or three-
+                # quarter view of a man turned into a woman). Futa and cuntboys keep both.
+                scene = scene_genders(prompt, table)
+                side = scene_key(scene)
+                words = (guard["gender"].get(profile) or guard["gender"].get("realistic") or {}).get(side)
+                if words and not {"futa", "cuntboy"} & scene:
+                    g = {**g, "text": g["text"] + ", " + words}
+            if g is not None:
+                wanted.append((key, guard, g))
+                out.notes.append(note)
+    if wanted:
+        key, guard, g = wanted[0]
+        out.concepts.append(Concept(key, ", ".join(w[2]["text"] for w in wanted), -1.0,
+                                    base * g["scale"] * float(guard.get("gain", 0.6)),
+                                    None, None, guard.get("phase", "pose"), "away"))
     lock = table.get("nudity_lock") or {}
     if lock and not settings.get("_no_lock") and nudity_lock(prompt):
         e = entry(((lock.get("concepts") or {}).get(profile)
@@ -649,12 +663,16 @@ def clashes(settings: dict, table: dict) -> list:
 
 NUDITY_LOCK = "nudity-lock"
 OBJECT_GUARD = "object-guard"
+SOLO_GUARD = "solo-guard"
+GUARDS = ((OBJECT_GUARD, "object_guard", "• Camera guard: on (no camera or phone in the hands)"),
+          (SOLO_GUARD, "solo_guard", "• Solo guard: on (no extra person)"))
 
 
-def object_guard_wanted(concepts: list, prompt: str, table: dict) -> bool:
+def object_guard_wanted(concepts: list, prompt: str, table: dict, block: str = "object_guard") -> bool:
     """A Pose control pushes toward something, and the prompt asks for nothing the guard
-    pushes away from (a selfie, a photographer, holding a phone: then the camera belongs)."""
-    guard = table.get("object_guard") or {}
+    pushes away from (a selfie, a photographer, holding a phone: then the camera belongs;
+    two people, a couple, a group: then the second figure belongs)."""
+    guard = table.get(block) or {}
     phase_of = {s["key"]: s.get("phase") for s in table.get("sliders", [])}
     posed = any(c.role == "toward" and c.scale > 0 and phase_of.get(c.slider) == "pose" for c in concepts)
     keep = guard.get("unless_prompt")
@@ -667,6 +685,8 @@ def _conf(table: dict, key: str) -> dict:
         return table.get("nudity_lock") or {}
     if key == OBJECT_GUARD:
         return table.get("object_guard") or {}
+    if key == SOLO_GUARD:
+        return table.get("solo_guard") or {}
     if key.startswith(FUSE_PREFIX):
         group, _, phase = key[len(FUSE_PREFIX):].partition("@")
         members = [s for s in table.get("sliders", []) if s.get("fuse") == group
@@ -684,6 +704,9 @@ def _conf(table: dict, key: str) -> dict:
             conf["scope"] = "global"
         if members and all(bool(s.get("keep_face")) for s in members):
             conf["keep_face"] = True
+        own = [float(s["locality"]) for s in members if s.get("locality") is not None]
+        if own:
+            conf["locality"] = min(own)
         waits = sorted({w for s in members for w in (s.get("wait_for") or [])})
         if waits:
             conf["wait_for"] = waits
@@ -729,6 +752,17 @@ def keep_face(concepts: list, table: dict, settings: dict) -> list:
     if not settings.get("protect_face", DEFAULTS["protect_face"]):
         return [False] * len(concepts)
     return [bool(_conf(table, c.slider).get("keep_face")) for c in concepts]
+
+
+def localities(concepts: list, table: dict, default: float) -> list:
+    """SEGA locality per concept: the setting, or lower where a control says so. A composition
+    control (Camera shot, Camera height, Posture...) has to move most of the frame: kept to the
+    top 10 % of its difference, as a body slider is, a wide shot never got past a few patches."""
+    out = []
+    for c in concepts:
+        own = _conf(table, c.slider).get("locality")
+        out.append(min(default, float(own)) if own is not None else default)
+    return out
 
 
 def mask_areas(concepts: list, table: dict, default: float) -> list:
@@ -1119,14 +1153,20 @@ def windows(concepts: list, settings: dict, table: dict) -> list:
             # before Range start: a fixed window of the whole schedule, not of the range.
             lo, hi = phases.get("pose", (0.0, 0.35))
             return float(lo), float(hi)
+        if phase == "lock":
+            # The nudity lock: clothes are drawn in the first steps, before Range start, so it
+            # runs over a fixed early window of the whole schedule, like Pose.
+            lo, hi = phases.get("lock", (0.0, 0.6))
+            return float(lo), float(hi)
         if phase == "lighting":
-            # Lighting follows composition and is constrained to the user's Range window.
-            # It remains late even when Staggered is disabled, and never overlaps the Pose phase.
-            lo, hi = phases.get("lighting", (0.55, 1.0))
-            pose_end = float((phases.get("pose") or (0.0, 0.35))[1])
-            start = max(a + (b - a) * float(lo), pose_end + 1e-6)
+            # Lighting is constrained to the user's Range window.
+            # Light and shade over large areas are settled by the middle of the schedule: a window
+            # in the last steps only re-tinted fine detail (no visible change on a GPU test), so
+            # Lighting runs over the whole range, overlapping the end of the Pose window.
+            lo, hi = phases.get("lighting", (0.0, 1.0))
+            start = a + (b - a) * float(lo)
             end = min(1.0, a + (b - a) * float(hi))
-            return (start, end) if end > start else (1.0, 0.0)  # no lighting window if Range ends too early
+            return (start, end) if end > start else (1.0, 0.0)
         if phase == "fix":
             # Anatomy fix never runs in the first, composition-setting steps (moving a limb
             # then re-poses the whole body, face included)
@@ -1219,3 +1259,9 @@ def active(settings: dict, table: dict, prompt: str = "") -> bool:
     if table.get("nudity_lock") and nudity_lock(prompt):
         return True
     return any(level_name(s, (settings.get("sliders") or {}).get(s["key"], 0)) is not None for s in table["sliders"])
+
+
+def solo_text(table: dict, profile: str) -> str:
+    """The solo guard's text for a profile (tests, notes)."""
+    g = entry(profile_concepts(table, table.get("solo_guard") or {}, profile))
+    return g["text"] if g else ""

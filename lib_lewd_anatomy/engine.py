@@ -73,6 +73,7 @@ class Engine:
         self.windows = K.windows(plan.concepts, settings, table)
         self.groups = K.groups(plan.concepts)
         self.locality = float(settings.get("locality", K.DEFAULTS["locality"]))
+        self.localities = K.localities(plan.concepts, table, self.locality)
         self.start = float(settings.get("start", K.DEFAULTS["start"]))
         self.end = float(settings.get("end", K.DEFAULTS["end"]))
         self.per_call = max(1, int(settings.get("per_call", K.DEFAULTS["per_call"]) or 1))
@@ -84,6 +85,9 @@ class Engine:
         self.mask_area = float(settings.get("attn_area", K.DEFAULTS["attn_area"]))
         self.mask_areas = K.mask_areas(plan.concepts, table, self.mask_area)
         self.whole = K.global_scope(plan.concepts, table)    # Whole-frame composition edits bypass concept masks
+        # Composition and lighting edits change broad areas the prompt's own push hardly touches
+        # (a background's brightness, a new framing): they get the wider edit_cap_global.
+        self.wide_cap = [bool(w) or getattr(c, "phase", None) in ("lighting", "lock") for c, w in zip(plan.concepts, self.whole)]
         self.keepface = K.keep_face(plan.concepts, table, settings)   # Protect face applies to marked Pose controls
         self.face_policy = K.face_policy(plan.concepts, table, settings)   # full / features / none
         self.face_core = None            # eyes, eyebrows, nose and lips: the core of the face mask
@@ -94,6 +98,11 @@ class Engine:
         self.overlap_warned = False
         # absolute cap: the summed edit never past edit_cap x the prompt's own CFG push (per pixel)
         self.edit_cap = float((table or {}).get("edit_cap", 1.75) or 0) if not settings.get("_no_edit_cap") else 0.0
+        # a whole-frame composition edit (zooming out to a wide shot, moving the camera) has to go
+        # past what the prompt pushes at that spot: the empty space around a small figure is where
+        # the prompt pushes least. While one runs, the cap is edit_cap_global instead.
+        self.edit_cap_global = max(self.edit_cap, float((table or {}).get("edit_cap_global", self.edit_cap) or 0)) \
+            if self.edit_cap > 0 else 0.0
         self.cap_warned = False
         self.attn = [None] * n           # last attention map of each concept, [B, H, W]
         self.blocks = None
@@ -329,7 +338,7 @@ class Engine:
         self.face_age = 1
         return self.face_mask
 
-    def _cap_to_prompt(self, denoised, out, sig4, eps_c, eps_u):
+    def _cap_to_prompt(self, denoised, out, sig4, eps_c, eps_u, cap=None):
         """Edit cap: at every pixel the summed slider edit stays within edit_cap x the prompt's
         own CFG push there (smoothed; with a floor of a quarter of its mean, so flat areas can
         still be edited). Past what the model itself pushes, an edit leaves what it can draw: a
@@ -340,7 +349,7 @@ class Engine:
         k = max(3, int(round(min(pn.shape[-2:]) / 16)) | 1)
         pn = F.avg_pool2d(pn, k, stride=1, padding=k // 2, count_include_pad=False)
         floor = 0.25 * pn.flatten(1).mean(1).view(-1, *([1] * (pn.ndim - 1)))
-        limit = self.edit_cap * torch.maximum(pn, floor)
+        limit = (self.edit_cap if cap is None else cap) * torch.maximum(pn, floor)
         en = edit.pow(2).sum(1, keepdim=True).sqrt()
         factor = (limit / en.clamp_min(1e-12)).clamp(max=1.0)
         if not self.cap_warned and float((factor < 0.6).float().mean()) > self.overlap_warn:
@@ -500,10 +509,13 @@ class Engine:
                 t = self._taper(i)
                 diffs[i] = diffs[i] * t if t < 1.0 else diffs[i]
         live = [w is None or self.progress >= w for w in self.warmups]
-        out = self.sega.apply_diffs(x, sig, denoised, diffs, self.scales, [self.locality] * n, live,
+        out = self.sega.apply_diffs(x, sig, denoised, diffs, self.scales, self.localities, live,
                                     self.owners, self.overlap_budget)
         if self.edit_cap > 0 and out is not denoised and eps_c is not None and eps_u is not None and self.cfg > 1.0:
-            out = self._cap_to_prompt(denoised, out, sig4, eps_c, eps_u)
+            composing = any(diffs[i] is not None and live[i] and self.scales[i] != 0
+                            and i < len(self.wide_cap) and self.wide_cap[i] for i in active)
+            out = self._cap_to_prompt(denoised, out, sig4, eps_c, eps_u,
+                                      self.edit_cap_global if composing else self.edit_cap)
         ov = self.sega.overlap
         if ov and not self.overlap_warned and ov["cut_share"] > self.overlap_warn:
             # once per pass: a spot where several sliders meet and the cap had to bite hard

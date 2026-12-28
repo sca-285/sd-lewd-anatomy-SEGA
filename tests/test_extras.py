@@ -529,6 +529,37 @@ def test_finish_releases_the_step_tensors():
     assert eng.stale == [None] and eng.attn == [None] and eng.face_mask is None and eng.sega.momentum is None
     assert eng.plan is plan and eng.conds is conds              # still there for current_patch
 
+def test_composition_edits_are_dense_and_get_a_wider_cap():
+    """A wide shot has to move most of the frame: Camera shot and the other composition
+    controls run at their own lower locality and, while one runs, the cap is edit_cap_global."""
+    calls = []
+    orig = host.predict
+    host.predict = fake_predict(calls)
+    try:
+        table = K.load_table()
+        assert float(table["edit_cap_global"]) > float(table["edit_cap"])
+        conds = [{"crossattn": torch.randn(1, 77, 8) * 3, "vector": None}]
+        st = {**K.DEFAULTS, "start": 0.0, "end": 1.0, "attn_mask": False, "protect_face": False,
+              "orthogonal": False, "_cfg": 6.0}
+        shot = E.Engine(K.Plan("realistic", [K.Concept("camera-shot", "wide", 1.0, 400.0)]), conds, st,
+                        log=lambda *_: None)
+        body = E.Engine(K.Plan("realistic", [K.Concept("penis", "tiny", 1.0, 400.0)]), conds, st,
+                        log=lambda *_: None)
+        assert shot.localities == [0.5] and body.localities == [K.DEFAULTS["locality"]]
+        a = args_for()
+        s4 = a["sigma"].view(-1, 1, 1, 1)
+        push = 6.0 * ((a["input"] - a["cond_denoised"]) - (a["input"] - a["uncond_denoised"])) / s4
+        norm = lambda t: t.pow(2).sum(1).sqrt()                      # noqa: E731
+        e_shot = (a["denoised"] - shot.post_cfg(dict(a))) / s4
+        e_body = (a["denoised"] - body.post_cfg(dict(a))) / s4
+        assert float(norm(e_shot).max()) <= float(norm(push).max()) * float(table["edit_cap_global"]) + 1e-4
+        assert float(norm(e_body).max()) <= float(norm(push).max()) * float(table["edit_cap"]) + 1e-4
+        assert float(norm(e_shot).max()) > float(norm(e_body).max())
+        # denser: more of the frame changes
+        assert float((norm(e_shot) > 1e-6).float().mean()) > float((norm(e_body) > 1e-6).float().mean())
+    finally:
+        host.predict = orig
+
 def test_extra_calls_are_marked_for_step_caches():
     """Speed Cache answers a model call from its cache unless the call says otherwise: every
     extra call of this extension goes out with speed_cache_bypass, on a copy of the options."""
@@ -553,3 +584,10 @@ if __name__ == "__main__":
                 fails += 1
                 print("FAIL ", name, e)
     sys.exit(1 if fails else 0)
+
+
+def test_concept_weights_are_matched_as_bare_words():
+    """A concept text may carry WebUI emphasis, (sweaty:1.2): the encoder reads it, and the
+    mask's token search must look for the bare words."""
+    from lib_lewd_anatomy.host import strip_weights
+    assert strip_weights("(sweaty:1.2), (obese:2.0), [shy], ((wet skin))") == "sweaty, obese, shy, wet skin"

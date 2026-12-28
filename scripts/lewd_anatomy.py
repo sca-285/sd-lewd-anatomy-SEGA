@@ -106,7 +106,7 @@ GUIDE = """
 
 **Who filters** · each slider starts with its own target (Everyone, Women or Men). Per-slider overrides are grouped in a collapsed *Who filters* section at the bottom of each tab, so they stay out of the way until needed.
 
-**Protect face** · body sliders leave the whole face alone. Subject-lighting controls allow lighting changes across facial planes while keeping core facial features protected. Pose energy, Pose style, Posture, Camera shot, Camera height and Camera roll do too. Viewpoint and Head turn are not protected because they need to redraw the face from a new view or gaze. This reduces face changes, not all of them. Facial hair, Skin realism, Cum, the marks and Wrinkles keep off only eyes, eyebrows, nose and lips; Skin tone keeps off the face core. Same face in every image: IP-Adapter FaceID / PuLID.
+**Protect face** · body sliders leave the whole face alone. Subject-lighting controls allow lighting changes across facial planes while keeping core facial features protected. Pose energy and Pose style do too. Posture, Camera shot, Camera height, Camera roll, Viewpoint and Head turn are not protected: a new framing or view has to redraw the face. This reduces face changes, not all of them. Facial hair, Skin realism, Cum, the marks and Wrinkles keep off only eyes, eyebrows, nose and lips; Skin tone keeps off the face core. Same face in every image: IP-Adapter FaceID / PuLID.
 
 **Other options** · *Concept mask*: each edit on its own body part · *Allow exaggerated*: no size cap on + steps · *Hires fix*: sliders in the hires pass too (never Pose).
 
@@ -475,6 +475,28 @@ class LewdAnatomy(scripts.Script):
                             # a dropdown, not a radio: variant names are of any length
                             preset_var = gr.Dropdown([], value=None, label="Variant", elem_id=eid("preset_variant"))
                     _no_ui_config(preset_dd, preset_var)
+                # Pose and Lighting presets sit with Body preset, above the tabs: all three are
+                # starting points for the whole panel, not settings of one tab.
+                pose_preset_dd = pose_preset_var = None
+                if POSE_PRESETS:
+                    with gr.Row(elem_classes=["bs-row"]):
+                        with cell(150, 2):
+                            pose_preset_dd = gr.Dropdown([NO_PRESET] + list(POSE_PRESETS), value=NO_PRESET,
+                                                         label="Pose preset", elem_id=eid("pose_preset"))
+                        with cell(150, 2):
+                            pose_preset_var = gr.Dropdown([], value=None, label="Variant",
+                                                          elem_id=eid("pose_preset_variant"))
+                    _no_ui_config(pose_preset_dd, pose_preset_var)
+                lighting_preset_dd = lighting_preset_var = None
+                if LIGHTING_PRESETS:
+                    with gr.Row(elem_classes=["bs-row"]):
+                        with cell(150, 2):
+                            lighting_preset_dd = gr.Dropdown([NO_PRESET] + list(LIGHTING_PRESETS), value=NO_PRESET,
+                                                             label="Lighting preset", elem_id=eid("lighting_preset"))
+                        with cell(150, 2):
+                            lighting_preset_var = gr.Dropdown([], value=None, label="Variant",
+                                                              elem_id=eid("lighting_preset_variant"))
+                    _no_ui_config(lighting_preset_dd, lighting_preset_var)
 
                 # sliders: one tab per body area
                 listed = {k for _, sections in TABS for _, keys in sections for k in keys}
@@ -484,35 +506,11 @@ class LewdAnatomy(scripts.Script):
                 if extras:
                     tabs[-1][1].append(("Other", extras))
                 tab_resets = []
-                pose_preset_dd = pose_preset_var = None
-                lighting_preset_dd = lighting_preset_var = None
                 # Gradio 5+/6 hide tabs that do not fit behind a "..." menu; wrap keeps them visible.
                 with _make(gr.Tabs, elem_id=eid("tabs"), elem_classes=["bs-tabs"], overflow_behavior="wrap"):
                     for title, sections in tabs:
                         tab_slug = title.split()[0].lower()
                         with gr.Tab(title, elem_id=eid("tab_" + tab_slug)):
-                            if tab_slug == "pose" and POSE_PRESETS:
-                                with gr.Row(elem_classes=["bs-row"]):
-                                    with cell(150, 2):
-                                        pose_preset_dd = gr.Dropdown(
-                                            [NO_PRESET] + list(POSE_PRESETS), value=NO_PRESET,
-                                            label="Pose preset", elem_id=eid("pose_preset"))
-                                    with cell(150, 2):
-                                        pose_preset_var = gr.Dropdown(
-                                            [], value=None, label="Variant",
-                                            elem_id=eid("pose_preset_variant"))
-                                _no_ui_config(pose_preset_dd, pose_preset_var)
-                            if tab_slug == "lighting" and LIGHTING_PRESETS:
-                                with gr.Row(elem_classes=["bs-row"]):
-                                    with cell(150, 2):
-                                        lighting_preset_dd = gr.Dropdown(
-                                            [NO_PRESET] + list(LIGHTING_PRESETS), value=NO_PRESET,
-                                            label="Lighting preset", elem_id=eid("lighting_preset"))
-                                    with cell(150, 2):
-                                        lighting_preset_var = gr.Dropdown(
-                                            [], value=None, label="Variant",
-                                            elem_id=eid("lighting_preset_variant"))
-                                _no_ui_config(lighting_preset_dd, lighting_preset_var)
                             with gr.Row(elem_classes=["bs-row"]):
                                 reset_tab = _make(gr.Button, f"Reset {title}",
                                                   elem_id=eid(f"reset_tab_{tab_slug}"),

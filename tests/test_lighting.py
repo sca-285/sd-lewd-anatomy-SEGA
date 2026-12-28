@@ -57,20 +57,24 @@ def test_direct_lighting_dropdowns_do_not_add_opposite_category_pushes():
         assert selected[0].role == "toward"
 
 
-def test_lighting_runs_after_pose_and_within_range_even_without_staggering():
+def test_lighting_runs_over_the_whole_range_even_without_staggering():
+    """A late-only window (0.55-1.0 of the range) had no visible effect on a GPU test: light and
+    shade over large areas are settled by mid-schedule. Lighting now spans the range."""
     settings = {**K.DEFAULTS, "start": 0.1, "end": 0.7, "staggered": False,
                 "sliders": {"pose-energy": 1, "lighting-direction": 1}, "max_concepts": 0, "_no_lock": True}
     plan = K.plan(settings, TABLE, "realistic", "adult character")
     windows = {c.slider: w for c, w in zip(plan.concepts, K.windows(plan.concepts, settings, TABLE))}
     assert windows["pose-energy"] == tuple(TABLE["phases"]["pose"])
-    assert windows["lighting-direction"][0] > windows["pose-energy"][1]
-    assert windows["lighting-direction"][0] >= settings["start"]
-    assert windows["lighting-direction"][1] <= settings["end"] + 1e-9
-    short = {**settings, "end": 0.3}
-    short_plan = K.plan(short, TABLE, "realistic", "adult character")
-    short_windows = {c.slider: w for c, w in zip(short_plan.concepts, K.windows(short_plan.concepts, short, TABLE))}
-    assert short_windows["lighting-direction"][0] > short_windows["lighting-direction"][1]
-    assert any("no late window" in note for note in K.plan(short, TABLE, "realistic", "adult character").notes)
+    assert windows["lighting-direction"][0] == settings["start"]
+    assert abs(windows["lighting-direction"][1] - settings["end"]) < 1e-9
+
+
+def test_lighting_edits_are_dense():
+    for key in LIGHTING_KEYS:
+        assert BY[key]["locality"] == 0.5, key
+    settings = {**K.DEFAULTS, "sliders": {"ambient-illumination": 2}, "max_concepts": 0, "_no_lock": True}
+    plan = K.plan(settings, TABLE, "realistic", "adult character")
+    assert set(K.localities(plan.concepts, TABLE, 0.9)) == {0.5}
 
 
 def test_lighting_presets_are_focused_valid_and_distinct():

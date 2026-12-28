@@ -75,7 +75,7 @@ Updating from **Body Sliders** or **Physique**: delete the old `sd-webui-body-sl
 | Profile | **Realistic** (natural language, photo checkpoints), **Anime** (Danbooru tags: Pony, Illustrious, NoobAI, Animagine), **Stylized** (plain anatomy words without photo terms, for 2.5D / 3D / semi-real / cartoon checkpoints). **Auto** picks from the checkpoint name: `realis`, `photo`, `real` → Realistic; then `2.5d`, `semi`, `stylized`, `3d`, `toon`, `cartoon`, `pixar`, `render` → Stylized; `pony`, `illustrious`, `noob`, `animagine` → Anime (checked before the Stylized words); `anime`, `hentai` → Anime; otherwise Realistic. Old infotexts with `profile=pony` paste as Anime. A cartoon checkpoint built on Pony, Illustrious or NoobAI is prompted with tags, so the base-model names are checked before `toon` / `cartoon`. |
 | Control mode | Who wins when prompt and slider disagree. **Balanced** (default): Strength as set; aligned edits can cooperate and reinforce within the overlap budget, with no Perp-Neg. **Prompt**: every edit × 0.7 and Perp-Neg removes the component already pushed by the prompt (CFG > 1). **Sliders**: every edit × 1.3 and no Perp-Neg; a slider may overrule the prompt (prompt *large breasts*, Breasts −2). |
 | **Options** | |
-| · Protect face | On by default. Covers Pose energy, Pose style, Posture, Camera shot, Camera height and Camera roll as well. Subject-lighting controls protect the core facial features while allowing the face planes to be relit. Viewpoint and Head turn are not protected because they need to redraw the face from the new view or gaze. One probe pass ("<prompt>, face, eyes, eyebrows, nose, lips", refreshed every 4 steps) marks the face from where those words attend; edits covered by Protect face are zeroed there (soft edge, grown to take in jaw, hairline and ears, capped at 40 % of the image). Costs about a quarter of a concept pass per step. |
+| · Protect face | On by default. Covers Pose energy and Pose style as well. Subject-lighting controls protect the core facial features while allowing the face planes to be relit. Posture, Camera shot, Camera height, Camera roll, Viewpoint and Head turn are not protected: a new posture, framing, camera height, view or gaze has to redraw the face. One probe pass ("<prompt>, face, eyes, eyebrows, nose, lips", refreshed every 4 steps) marks the face from where those words attend; edits covered by Protect face are zeroed there (soft edge, grown to take in jaw, hairline and ears, capped at 40 % of the image). Costs about a quarter of a concept pass per step. |
 | · Concept mask | On by default. Each edit only where its own concept words attend in the UNet (keeps face, background, the other person). |
 | · Allow exaggerated | Off: on the + side a slider also pushes away from its cap ("gigantic", "oversized"). |
 | · Hires fix | Off: sliders do not run in the hires pass (the shape is set). Anti-burn and Keep apart run in it anyway. |
@@ -183,9 +183,9 @@ matter.
 | Anatomy fix | (one-sided: 0 · +1 fix · +2 strong fix) |
 | Pose energy | stiff · still · dynamic · dramatic |
 | Pose style | powerful · confident · graceful · sensual |
-| Posture *(direct dropdown)* | standing · leaning · sitting · kneeling · lying · side-lying · supine · prone · reclining · all-fours · one-knee |
-| Camera shot *(dropdown)* | close-up · upper-body · medium · mid-thigh · knee-up · full-body · wide-shot |
-| Camera height | high above · above · below · low below |
+| Posture *(direct dropdown)* | standing · leaning · sitting · kneeling · lying · side-lying · supine · prone · reclining · all-fours · one-knee · squatting · crouching · bent-over · cross-legged · knees-to-chest · legs-up · spread-legs · ass-up · on-tiptoes |
+| Camera shot *(dropdown)* | close-up · upper-body · medium · cowboy shot · medium wide shot · full-body · wide-shot |
+| Camera height | low below · below · above · high above (+ raises the camera; reversed from earlier builds) |
 | Viewpoint *(dropdown)* | front · three-quarter · side · over-shoulder · from-behind |
 | Camera roll *(dropdown)* | Dutch tilt |
 | Head turn | at viewer · toward · three-quarter · away |
@@ -220,8 +220,7 @@ and *Anti-burn* from CFG, but deliberately leaves *Max concepts* untouched. The 
 how many separate concept predictions the selected sliders require; raise Max concepts only when you
 prefer fresher edits over the speed cost of taking turns.
 
-**Pose presets** (`data/pose_presets.json`). A separate preset and Variant dropdown at the top of the
-Pose tab apply only the eight Pose controls: Pose energy, Pose style, Posture, Camera shot, Camera height,
+**Pose presets** (`data/pose_presets.json`). A preset and Variant dropdown next to Body preset, above the tabs, apply only the eight Pose controls: Pose energy, Pose style, Posture, Camera shot, Camera height,
 Viewpoint, Camera roll and Head turn. The current set contains **30 curated variants in seven groups**:
 portrait, standing, seated, kneeling, reclining, dynamic and pin-up / expressive compositions. Every pair
 differs in at least three of the eight controls; variants are checked for pose-control clashes on Realistic,
@@ -231,8 +230,8 @@ skeletons: Posture and Pose style still draw from seeded concept alternatives, s
 OpenPose remains the way to demand a specific hand, leg or torso arrangement. Choosing a variant replaces
 only the eight Pose values; Body and Lighting settings are left alone.
 
-**Lighting presets** (`data/lighting_presets.json`). A separate preset and Variant dropdown at the top of
-Lighting & Atmosphere apply coordinated settings across the nine lighting controls. Five groups provide
+**Lighting presets** (`data/lighting_presets.json`). A preset and Variant dropdown next to Body preset, above the tabs,
+apply coordinated settings across the nine lighting controls. Five groups provide
 natural soft, dramatic chiaroscuro, studio separation, warm low-key and cool cinematic starting points,
 each with three variants (15 in all). They change only Lighting & Atmosphere controls and can be adjusted afterward.
 
@@ -249,9 +248,10 @@ each with three variants (15 in all). They change only Lighting & Atmosphere con
   work best when the prompt already describes a visible setting or background; when no setting is described,
   the model may interpret these cues broadly or respond weakly.
 
-Lighting runs in a **late phase** (the last 45 % of the selected Range) and is scheduled after Pose so it
-cannot intentionally re-pose the subject. If the selected Range ends before the Pose phase finishes,
-Lighting is skipped and the status line explains why. The subject and environment masks are cross-attention maps, not
+Lighting runs over the **whole selected Range**, at its own SEGA locality 0.5 and with the wider edit
+cap (`edit_cap_global`) that composition controls use. Earlier versions ran it only in the last 45 % of
+the Range, after Pose: light and shade over large areas are settled by then, and on a GPU test none of
+the nine controls made a visible change. The subject and environment masks are cross-attention maps, not
 segmentation masks: they are approximate and checkpoint-dependent. This is semantic guidance, not physical
 relighting. It cannot calculate light from 3D geometry, guarantee that only the background changes, or add a
 new light source while preserving every other pixel. Lighting presets therefore avoid naming lamps, windows,
@@ -297,9 +297,23 @@ and a straight gaze. Pose controls run in the **first 35 % of the schedule**, wh
   1boy / man → his; neither → a neutral set); with both in the prompt it is off. Each step has several
   poses and each image of a batch takes one by its seed: a batch of four shows four pose variants of
   the selected style, and the same seed always selects the same variant;
-* **Protect face** covers Pose energy, Pose style, Posture, Camera shot, Camera height and Camera roll.
-  Viewpoint and Head turn are not protected because the face must be redrawn for a changed view or gaze.
-  For the other controls, the edit is zeroed on the face like a body slider's, and the face mask
+* **Camera and solo guard**: while a Pose control pushes, one concept pushes away from a camera or
+  phone in the hands and from a second person (a side view or wide shot of one figure often got a
+  second one). The camera part is left out when the prompt asks for a selfie, a camera, a phone or a
+  photographer; the solo part when it asks for several people (2girls, 1boy + 1girl, a couple, a group,
+  "with a man"...).
+* **Composition controls** (Posture, Camera shot, Camera height, Camera roll, Viewpoint, Head turn)
+  move most of the frame. They run at their own SEGA locality 0.5 (body sliders: 0.9, the strongest
+  tenth of each difference), and while one runs the edit cap is `edit_cap_global` (3.5 × the prompt's
+  CFG push instead of 1.75): the empty space around a small figure in a wide shot is where the prompt
+  pushes least. Camera shot and Camera height are ordinal scales: a step pushes toward its own text and
+  away from the first step on the other side, measured from its own text (wide shot against medium
+  shot), with one fixed text per step so the framing does not change from seed to seed. Earlier versions
+  kept the face in place during these edits, which held a close-up's face where it was and made a wide
+  shot nearly impossible;
+* **Protect face** covers Pose energy and Pose style. The composition controls are not protected,
+  because a new posture, framing, camera height, view or gaze has to redraw the face.
+  For Pose energy and Pose style, the edit is zeroed on the face like a body slider's, and the face mask
   follows the head every step. This reduces face changes but cannot stop indirect redraws. For the
   *same* face in every pose use a face-identity tool next to the extension (IP-Adapter FaceID,
   PuLID or InstantID with the default render as reference, ReActor, or a character LoRA);
@@ -308,8 +322,11 @@ and a straight gaze. Pose controls run in the **first 35 % of the schedule**, wh
   straight gaze, measured from the toward concept (contrastive), which is what breaks the default
   better than a prompt word.
 
-Camera shot's former **Cowboy** level is now labelled **Mid-thigh** to avoid a clothing / genre association;
-old infotexts using `camera-shot=cowboy` still map to that same level. Viewpoint and Camera roll are
+Camera shot's levels use the cinematography shot-size names (StudioBinder's guide): +1 is **Cowboy shot**
+(framed from mid-thigh up) and +2 **Medium wide shot** (from the knees up). Their texts are those shot
+names alone: texts that named the body part ("mid-thigh", "knees") made the model draw or pose that part
+(a squatting figure, a back view). Old infotexts
+using `camera-shot=cowboy`, `mid-thigh` or `knee-up` map to the same levels. Viewpoint and Camera roll are
 separate controls: Viewpoint selects the direction around the subject, while Camera roll tilts the horizon.
 Old infotexts that stored Dutch tilt as `camera-angle=dutch-angle` or `camera-angle=3` migrate to Camera roll.
 
@@ -361,7 +378,7 @@ Over the steps (progress 0 = noisiest, 1 = cleanest; default range 0.10 – 0.60
 | Layer | When |
 |---|---|
 | Pose energy, Pose style, Posture, Camera shot, Camera height, Viewpoint, Camera roll, Head turn | 0 – 0.35 of the schedule, before the range |
-| Lighting & Atmosphere (subject and environment) | Last 45 % of the selected Range; starts after the Pose window when the Range extends beyond it |
+| Lighting & Atmosphere (subject and environment) | The whole selected Range (it may overlap the end of the Pose window) |
 | Shape sliders (sizes, build, Skin tone, nudity lock) | the first 80 % of the range; while a Pose slider moves the body, from 70 % of the Pose window on |
 | Anatomy fix | 30 – 85 % of the range |
 | Detail sliders (hair, textures, nipples, veins, wetness, flush, sweat, cum, Skin realism) | 30 % of the range to 1.15 × its end; **60 %** when a shape slider runs on their part or a part they sit on (`wait_for`: pubic hair waits for Penis / Testicles / Belly / Body build, Skin realism, Flush, Sweat and Cum for any shape) |
@@ -606,8 +623,9 @@ with the X/Y/Z plot.
 Each separate concept prediction is an additional UNet evaluation on the steps where it runs.
 Fusion is the main speed improvement for coordinated controls: turning on every Pose and Lighting
 control does **not** create 17 separate predictions. They become five coherent descriptions (three
-Pose domains and two Lighting domains); with the default *Max concepts = 6*, none needs to take
-turns. In the selected Range, this full Pose + Lighting selection averages about **2.46 extra
+Pose domains and two Lighting domains, plus the camera / solo guard). Because Lighting now overlaps the
+end of the Pose window, with every one of them moved at once 7 run together, and at the default *Max
+concepts = 6* they take turns there; raise it to 8 to avoid that. In the selected Range, this full Pose + Lighting selection averages about **2.46 extra
 concept predictions per step**. Across the complete denoising schedule (including Pose before the
 selected Range and Lighting's late window), the planner estimates about **+76 %** extra model work
 over the ordinary two-pass CFG baseline. Before domain fusion the same 17 controls planned 27 concepts,
