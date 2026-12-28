@@ -3248,8 +3248,8 @@
           "upper-body": "close shot, head and shoulders",
           "medium": "medium close shot, seen from close by",
           "cowboy shot": "cowboy shot, medium shot",
-          "medium wide shot": "medium full shot, cowboy shot",
-          "full-body": "long shot, whole figure, distant",
+          "medium wide shot": "(medium full shot:1.2), (medium long shot:0.6)",
+          "full-body": "full body shot, whole figure in view",
           "wide-shot": "extreme wide shot, small distant figure, vast scene"
         }
       },
@@ -3278,10 +3278,15 @@
           "low below": "from below, low angle, foreshortening"
         },
         "realistic": {
-          "high above": "very high angle shot, seen from high above",
-          "above": "high angle shot, seen from above",
-          "below": "low angle shot, seen from below",
-          "low below": "(low angle shot:1.25), seen from below"
+          "high above": "(high angle shot:1.3), (front view:1.2), face visible",
+          "above": "high angle shot, seen from above, face visible",
+          "below": "low angle shot, seen from below, face visible",
+          "low below": "very low angle shot, seen from below, front view, face visible",
+          "cap": {
+            "text": "from behind, back view, back turned",
+            "direction": "away",
+            "scale": 1.6
+          }
         }
       },
       "keep_face": false,
@@ -3407,7 +3412,7 @@
       "concepts": {
         "realistic": {
           "front": {
-            "scale": 0.96,
+            "scale": 1.0,
             "text": "front lighting on face"
           },
           "three-quarter": {
@@ -3415,21 +3420,21 @@
             "text": "rembrandt lighting on face"
           },
           "side": {
-            "scale": 1.0,
-            "text": "(side lighting:1.25), half-lit face, dark shadow side"
+            "scale": 1.15,
+            "text": "(side lighting:1.3), lit from the left, half-lit face"
           },
           "back": {
-            "scale": 0.96,
+            "scale": 1.0,
             "text": "backlighting, rim light on hair"
           },
           "overhead": {
-            "scale": 0.96,
+            "scale": 1.0,
             "text": "top lighting on hair, shadows under eyes"
           }
         },
         "anime": {
           "front": {
-            "scale": 0.96,
+            "scale": 1.0,
             "text": "front lighting, lit face"
           },
           "three-quarter": {
@@ -3441,11 +3446,11 @@
             "text": "sidelighting, face in half shadow"
           },
           "back": {
-            "scale": 0.96,
+            "scale": 1.0,
             "text": "backlighting, rim lighting, hair"
           },
           "overhead": {
-            "scale": 0.96,
+            "scale": 1.0,
             "text": "top lighting, light on hair, shadow on face"
           }
         }
@@ -3461,9 +3466,9 @@
       "note": "Directional lighting is a visual bias, not a physical light rig; it does not add lamps or windows.",
       "direct": true,
       "step_gain": {
-        "1": 0.8,
-        "2": 0.9,
-        "3": 1.0
+        "1": 1.0,
+        "2": 1.1,
+        "3": 1.2
       },
       "fuse": "lighting-subject",
       "locality": 0.5

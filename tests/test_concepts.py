@@ -1328,8 +1328,15 @@ def test_camera_shot_and_height_are_steady_ordinal_scales():
         s = BY[key]
         assert not s.get("direct") and not s.get("keep_face") and float(s["locality"]) < K.DEFAULTS["locality"]
         for profile in ("realistic", "anime", "stylized"):
-            for raw in K.profile_concepts(T, s, profile).values():
+            for step, raw in K.profile_concepts(T, s, profile).items():
+                if step == "cap":
+                    # Height +: high angle shots come out as back views; the cap pushes away from that
+                    assert raw["direction"] == "away", (key, profile, raw)
+                    continue
                 assert isinstance(raw, str), (key, profile, raw)
+    p = K.plan({**settings(), "sliders": {"camera-height": 2}, "max_concepts": 0}, T, "realistic", "1boy")
+    cap = [c for c in p.concepts if c.slider == "camera-height" and c.role == "cap"]
+    assert len(cap) == 1 and "back view" in cap[0].text and cap[0].sign < 0
     p = K.plan({**settings(), "sliders": {"camera-shot": 4}, "max_concepts": 0}, T, "realistic", "1girl")
     toward = next(c for c in p.concepts if c.slider == "camera-shot" and c.role == "toward")
     away = next(c for c in p.concepts if c.slider == "camera-shot" and c.role == "opposite")
@@ -1368,7 +1375,8 @@ def test_framing_texts_name_a_distance_not_a_body_part():
     for key in ("camera-shot", "camera-height"):
         for profile in ("realistic", "anime"):
             for step, raw in K.profile_concepts(T, BY[key], profile).items():
-                assert not bad.search(raw), (key, profile, step, raw)
+                text = raw["text"] if isinstance(raw, dict) else raw
+                assert not bad.search(text), (key, profile, step, raw)
 
 
 def test_concept_texts_are_short_tags():
