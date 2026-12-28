@@ -8,6 +8,9 @@ Lewd Anatomy provides sliders for adjusting the proportions, anatomy, skin, body
 
 **Full documentation:** [Technical details and complete reference](docs/DETAILS.md) · [Third-party notices](NOTICE.md) · [License](LICENSE)
 
+<p><img src="docs/panel-body.webp" width="400" alt="The Lewd Anatomy panel, Body tab">
+<img src="docs/panel-lighting.webp" width="400" alt="The Lewd Anatomy panel, Lighting and Atmosphere tab"></p>
+
 ## Features
 
 - **69 controls across nine tabs** for pose and camera composition, subject and environment lighting, body proportions, muscle, adult anatomy, skin, arousal-related details, hair, and marks.
