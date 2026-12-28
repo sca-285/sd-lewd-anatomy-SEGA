@@ -3247,8 +3247,8 @@
           "close-up": "close-up of the face",
           "upper-body": "close shot, head and shoulders",
           "medium": "medium close shot, seen from close by",
-          "cowboy shot": "cowboy shot, medium full shot",
-          "medium wide shot": "medium wide shot, medium long shot",
+          "cowboy shot": "cowboy shot, medium shot",
+          "medium wide shot": "medium full shot, cowboy shot",
           "full-body": "long shot, whole figure, distant",
           "wide-shot": "extreme wide shot, small distant figure, vast scene"
         }
@@ -3281,7 +3281,7 @@
           "high above": "very high angle shot, seen from high above",
           "above": "high angle shot, seen from above",
           "below": "low angle shot, seen from below",
-          "low below": "extreme low angle shot, seen from below"
+          "low below": "(low angle shot:1.25), seen from below"
         }
       },
       "keep_face": false,
@@ -3317,7 +3317,7 @@
         },
         "realistic": {
           "front": "front view",
-          "three-quarter": "three-quarter view",
+          "three-quarter": "(three-quarter view:1.2), body turned sideways",
           "side": "side view, profile",
           "over-shoulder": "from behind, looking back over shoulder",
           "from-behind": "back view, from behind"
@@ -3416,7 +3416,7 @@
           },
           "side": {
             "scale": 1.0,
-            "text": "side lighting, half-lit face"
+            "text": "(side lighting:1.25), half-lit face, dark shadow side"
           },
           "back": {
             "scale": 0.96,
@@ -5018,8 +5018,8 @@
     "keep_face": true,
     "unless_prompt": "\\b(selfie|cameras?|phones?|smartphones?|photographers?|photo ?shoot|filming|holding)\\b",
     "concepts": {
-      "realistic": "holding camera, holding phone, holding photo, picture frame, photographer",
-      "anime": "holding camera, holding phone, holding photo, picture frame, taking picture"
+      "realistic": "holding camera, holding phone, holding photo, picture frame, photographer, photograph",
+      "anime": "holding camera, holding phone, holding photo, picture frame, taking picture, photo (object)"
     },
     "locality": 0.5
   },
